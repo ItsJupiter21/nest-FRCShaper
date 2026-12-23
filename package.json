@@ -1,0 +1,20 @@
+{
+  "name": "nest-frcshaper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Nest, an FRCShaper mod: build and tests (the mod itself is mod.json and main.js).",
+  "files": ["main.js", "mod.json", "THIRD-PARTY.md", "GAPS.md"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "nest-pack": "https://codeload.github.com/ItsJupiter21/nest-pack/tar.gz/refs/tags/v0.10.0"
+  }
+}

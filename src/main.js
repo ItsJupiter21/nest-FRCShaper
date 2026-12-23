@@ -1,0 +1,647 @@
+// Nest, as a mod: the "Nest on sheets" line on flat parts in a Part Studio inserts Sheet layout (nest-pack's public
+// FeatureScript); the Nest window reads Sheet layout's export, packs it with nest-pack in workers, checks and draws the best
+// layout in another, and Apply writes it into Sheet layout's `layout` parameter. The key (mod.json) opens the window.
+//
+// The parts: logic.js (pure: units, pills, texts), window.js (draws the window again as things change), checker.js and its
+// worker check-worker.js (nest-pack's check and DXF, and drawing.js), nest-pack (parseExport, startNesting) with its worker
+// pack-worker.js, and engine-bytes.js (the engine's WebAssembly, sent to each packing worker). gen/ is written by build.mjs.
+import { parseExport, startNesting } from "nest-pack";
+import { keys } from "../mod.json";
+import * as L from "./logic.js";
+import { createChecker } from "./checker.js";
+import { createWindow } from "./window.js";
+import { engineBytes } from "./engine-bytes.js";
+import { packWorker } from "./gen/pack-worker.js";
+import { checkWorker } from "./gen/check-worker.js";
+
+/** The key's name in messages, from mod.json. (A person can change the key, and the API doesn't say to what: GAPS.md.) */
+const KEY = keys.find((k) => k.id === "nest").default;
+
+/**
+ * Sheet layout in Nest's public document: its document, version and Feature Studio (nest-pack's featurescript/README.md and
+ * fsrun-imports.json). The microversion has to be there, but any 24 hex digits do (the docs' Part Studio page). V31 is the
+ * newest (2026-12-17); V24 is for a document that has loaded that one and refuses V31.
+ */
+const sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
+export const SHEET_LAYOUT_REF = sheetLayoutRef("8e4fb6c30ba01633b0fac869");
+export const SHEET_LAYOUT_OLDER = sheetLayoutRef("7f27235ec38971792cdf279d");
+export const SHEET_LAYOUT_NAME = "Sheet layout";
+
+const INSERT_WAIT = 30_000; // for a new Sheet layout to build and write its export
+const APPLY_WAIT = 120_000; // for Onshape to rebuild after Apply (a big Part Studio is slow)
+const TICK = 250; // the card's time and tries
+const MAX_WORKERS = 16; // a mod's workers at once: the packing's and the check's
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const TIMEOUT = Symbol("timeout");
+/** `promise`, or TIMEOUT once `ms` pass (its timer cleared when the promise settles). */
+function within(promise, ms) {
+  let timer;
+  const late = new Promise((r) => (timer = setTimeout(() => r(TIMEOUT), ms)));
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+const why = (e) => String(e?.message ?? e).replace(/^[^:]*?: /, ""); // a refused call's message, without the mod's name
+const dialogOpen = (e) => /dialog|sketch/i.test(why(e));
+const busy = (e) => /busy/i.test(why(e));
+const refRefused = (e) => /invalid type/i.test(why(e)); // the document doesn't take that version of the feature
+
+// ── Settings and where we are ─────────────────────────────────────────────────────────────────────────────────────────
+
+const SETTING_IDS = ["nest", "line", "sheet", "ownSheet", "margin", "partsInHoles", "featureLimit", "noOriginCube", "linkedRef"];
+const settings = {};
+let units = "in";
+
+async function loadSettings() {
+  for (const id of SETTING_IDS) settings[id] = await frcshaper.settings.get(id);
+}
+
+// ps.features(), read once and again after a change of features or tab
+let featuresRead = null;
+function features() {
+  featuresRead ??= frcshaper.ps.features().catch((e) => {
+    featuresRead = null;
+    throw e;
+  });
+  return featuresRead;
+}
+// geometry.outline per part handle (handles last for the page), forgotten when features change
+const outlines = new Map();
+function outlineOf(part) {
+  if (!outlines.has(part)) outlines.set(part, frcshaper.geometry.outline(part).catch(() => null));
+  return outlines.get(part);
+}
+
+// ── The line ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What the line says for the selection it was worked out for: { key, result }. */
+let judged = { key: null, result: { hide: true } };
+let judging = null;
+let judgingKey = null;
+const keyOf = (items) => items.map((i) => i.handle).join(" ");
+
+/** The picked parts' handles (a part, or a face or edge of one), or null when something else is picked. */
+function partsOf(items) {
+  const parts = [];
+  for (const it of items) {
+    const part = it.kind === "part" ? it.handle : it.part;
+    if (!part) return null;
+    if (!parts.some((p) => p.part === part)) parts.push({ part, name: it.name });
+  }
+  return parts.length ? parts : null;
+}
+
+async function judge(items) {
+  if (!settings.nest || !settings.line) return { hide: true };
+  const ctx = await frcshaper.context();
+  units = ctx.units; // (no event says it when the person changes them)
+  if (ctx.tab !== "partStudio") return { hide: true };
+  const picks = partsOf(items);
+  if (!picks) return { hide: true };
+  if (!L.placeAllows(await features(), settings)) return { hide: true };
+  if (picks.length > L.MAX_PICKS) return L.judgePicks(picks, units);
+  const withOutlines = await Promise.all(picks.map(async (p) => ({ ...p, outline: await outlineOf(p.part) })));
+  return L.judgePicks(withOutlines, units);
+}
+
+/** Works out the line for this selection, then draws the line again with its title and pills. */
+function rejudge(items) {
+  const key = keyOf(items);
+  judgingKey = key;
+  const mine = (judging = judge(items)
+    .catch(() => ({ hide: true }))
+    .then(async (result) => {
+      if (judging !== mine) return; // a newer selection is being worked out
+      judged = { key, result };
+      if (!result.hide) await addLine(result);
+    }));
+  return mine;
+}
+
+async function addLine(result) {
+  const pills = result.ok
+    ? L.linePills({
+        picks: result.parts.length,
+        thickness: result.thickness,
+        units,
+        sheets: L.sheetsOnOffer(settings.ownSheet),
+        sheetDefault: settings.sheet,
+      })
+    : [];
+  await frcshaper.prompts.add({
+    id: "nest",
+    label: result.ok ? result.label : result.why ? `Nest on sheets: ${result.why}` : "Nest on sheets",
+    detail: result.ok
+      ? "Adds a Sheet layout feature and opens Nest. Nothing moves until you press Apply in Nest."
+      : "Nest lays out flat parts of one thickness, in a Part Studio for laying out.",
+    // FRCShaper checks this; `when` says the rest (flat, same thickness, the Part Studio's features)
+    match: { items: [{ kind: "any", count: "many" }], tab: "partStudio" },
+    when: async (selection) => {
+      const key = keyOf(selection);
+      // (asked within 200 ms: the outlines may still be coming, so it waits a little for them; and when FRCShaper asks
+      // before on("selection") came, which the docs don't order, it starts working them out itself)
+      if (judged.key !== key && judgingKey !== key) rejudge(selection);
+      if (judged.key !== key && judging) await within(judging, 150);
+      return judged.key === key && !judged.result.hide;
+    },
+    pills,
+    run: (selection, values) => runLine(selection, values),
+  });
+}
+
+async function runLine(selection, values) {
+  let result = judged.key === keyOf(selection) ? judged.result : await judge(selection);
+  if (result.hide) return;
+  if (!result.ok) {
+    await frcshaper.ui.note(result.why.replace(/^\w/, (c) => c.toUpperCase()) + (/[.!]$/.test(result.why) ? "" : "."));
+    return;
+  }
+  const sheets = L.sheetsOnOffer(settings.ownSheet);
+  const sheet = sheets.find((s) => s.id === values.sheet) ?? sheets[0];
+  const every = result.parts.length === 1 || values.parts === "all";
+  const spacing = L.spacingOf(values.spacing);
+  const job = { every, thickness: result.thickness, parts: result.parts, sheet };
+  if (spacing) return insert({ ...job, spacingExpr: spacing.expr });
+  // Custom…: pills can't take a typed length, so a card asks for it; its button is the click that inserts
+  const card = await frcshaper.ui.card({
+    title: "Nest: spacing",
+    body: `The distance between parts, at most ${L.length(L.MAX_CUSTOM_SPACING, units)}.`,
+    fields: [{ id: "spacing", type: "number", label: "Spacing", unit: "mm", value: 10, min: 0, max: L.MAX_CUSTOM_SPACING }],
+    buttons: [
+      {
+        id: "nest",
+        label: "Nest",
+        key: "Enter",
+        onClick: async (v) => {
+          const mm = Number(v.spacing);
+          if (!(mm >= 0 && mm <= L.MAX_CUSTOM_SPACING)) {
+            await frcshaper.ui.note(`The spacing must be 0 to ${L.length(L.MAX_CUSTOM_SPACING, units)}.`);
+            return;
+          }
+          await card.close();
+          await insert({ ...job, spacingExpr: L.lengthExpr(mm) });
+        },
+      },
+    ],
+  });
+}
+
+/** The references to try for Sheet layout: the person's own copy (Settings), else Nest's newest, an older one, and the toolbar's by name. */
+function sheetLayoutRefs() {
+  const own = String(settings.linkedRef ?? "").trim();
+  return own ? [own] : [SHEET_LAYOUT_REF, SHEET_LAYOUT_OLDER, SHEET_LAYOUT_NAME];
+}
+
+/** Inserts Sheet layout (inside the person's click), waits for its export, and opens the window on it. */
+async function insert({ every, thickness, parts, sheet, spacingExpr }) {
+  await frcshaper.nameStep("Nest");
+  const params = L.sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin: Number(settings.margin ?? 10) });
+  let feature = null, error = null;
+  for (const ref of sheetLayoutRefs()) {
+    try {
+      feature = await frcshaper.ps.featureScript(ref, params);
+      break;
+    } catch (e) {
+      // (only a refused version goes on to the next: anything else may have put it in after all, and it mustn't go in twice)
+      const notOnToolbar = error && ref === SHEET_LAYOUT_NAME && !dialogOpen(e) && !busy(e);
+      if (!notOnToolbar) error = e; // (else what refused the versions says more)
+      if (!refRefused(e)) break;
+    }
+  }
+  if (!feature) {
+    await frcshaper.ui.note(
+      dialogOpen(error)
+        ? "Close the open dialog or sketch in Onshape, then try again."
+        : `Couldn't add Sheet layout: ${why(error)}. You can insert Sheet layout yourself and press ${KEY}.`,
+    );
+    return;
+  }
+  featuresRead = null;
+  const state = await waitForExport(feature, INSERT_WAIT);
+  const name = L.sheetLabel(sheet, units);
+  await openWindow({
+    prefer: feature,
+    message:
+      state.kind === "ok"
+        ? `Added Sheet layout (${name}). Press Apply in Nest once you like the layout.`
+        : "Added Sheet layout, but it doesn't list any parts yet. The Nest window explains why.",
+  });
+}
+
+/**
+ * Reads one Sheet layout until Onshape has built it and its export is there (or `ms` pass): its export state (logic.js
+ * exportState). Without parts it fails, so while it hasn't, no parts means the export is still to come.
+ */
+async function waitForExport(feature, ms) {
+  const until = Date.now() + ms;
+  for (;;) {
+    let state = { kind: "building" };
+    let failed = false;
+    try {
+      const f = (await frcshaper.ps.features()).find((x) => x.handle === feature);
+      const v = (await frcshaper.vars.list()).find((x) => x.handle === feature);
+      if (f) state = L.exportState(f, v);
+      failed = f?.status === "error";
+    } catch {
+      // (read again)
+    }
+    const waiting = state.kind === "building" || (state.kind === "noParts" && !failed);
+    if (!waiting || Date.now() > until) return state;
+    await sleep(500);
+  }
+}
+
+// ── The Nest window ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+const W = {
+  tabId: null,
+  features: [], // the Sheet layout features, not suppressed, in order
+  reads: new Map(), // feature handle → export state
+  readFailed: false,
+  current: null, // the feature shown
+  note: null, // { text, relayout } instead of the card
+  text: null, // the export (as Sheet layout wrote it)
+  data: null, // parsed, for nest-pack
+  runFor: null, // the feature it is of
+  run: null,
+  runId: 0,
+  started: 0,
+  took: null, // ms, once the run ended
+  tries: 0,
+  // the layout shown: the last one that passed the check, with all that is shown of it: { layout, text, sheets, tooBig,
+  // placed, missing, use, drawing }. The window shows, applies and saves only this one.
+  shown: null,
+  shownId: 0, // another one each time `shown` changes
+  problem: null, // why the newest layout isn't shown
+  ended: null, // why the run ended: a key of L.ENDED
+  stopReason: null,
+  result: "",
+  applying: false,
+  applied: null, // the `shown` last applied
+  timer: null,
+};
+
+const nameOf = (handle) => W.features.find((f) => f.handle === handle)?.name ?? "Sheet layout";
+
+const checker = createChecker({ start: () => frcshaper.compute.worker(checkWorker), log: (...a) => frcshaper.log(...a) });
+
+const NO_DRAWING = { shapes: [] };
+const nestWindow = createWindow({
+  ui: frcshaper.ui,
+  text: spec,
+  pieces: {
+    drawing: () => ({ key: `${W.shownId}`, value: W.shown?.drawing ?? NO_DRAWING }),
+    sections: () => ({ key: W.note ? "note" : `${W.runId} ${W.shownId}`, value: sections() }),
+  },
+  empty: { drawing: NO_DRAWING, sections: [] },
+  // the person closed it (× or Esc): nothing packs or checks while it is closed
+  onClosed: () => {
+    stopRun("stopped");
+    checker.close();
+    clearInterval(W.timer);
+    W.timer = null;
+  },
+  log: (...a) => frcshaper.log(...a),
+});
+const render = (options) => nestWindow.render(options);
+
+function show(layout) {
+  W.shown = layout;
+  W.shownId++;
+}
+
+/** Reads the Part Studio's Sheet layout features and their exports. */
+async function readAll() {
+  featuresRead = null;
+  try {
+    const all = await features();
+    const vars = await frcshaper.vars.list();
+    W.features = all.filter((f) => L.isSheetLayout(f) && !f.suppressed);
+    W.reads = new Map(W.features.map((f) => [f.handle, L.exportState(f, vars.find((v) => v.handle === f.handle))]));
+    W.readFailed = false;
+  } catch {
+    W.readFailed = true;
+  }
+}
+
+/**
+ * Opens the window (or reads again when it is open): every time it opens it reads the Part Studio. `within`: only while this
+ * opening of the window is still there (a button in it: the person may close it during the reads).
+ */
+async function openWindow({ prefer = null, message = "", within: opening = null } = {}) {
+  const ctx = await frcshaper.context();
+  units = ctx.units;
+  await readAll();
+  if (opening !== null && opening !== nestWindow.opening) return;
+  W.tabId = ctx.tabId;
+  const has = (h) => W.features.some((f) => f.handle === h);
+  W.current = has(prefer)
+    ? prefer
+    : has(W.current)
+      ? W.current
+      : (W.features.find((f) => W.reads.get(f.handle)?.kind === "ok") ?? W.features[0])?.handle ?? null;
+  W.result = message;
+  startForCurrent();
+  await nestWindow.open();
+}
+
+/** Packs the feature shown, or says why there's nothing to pack. */
+function startForCurrent() {
+  const name = nameOf(W.current);
+  const state = W.reads.get(W.current);
+  W.note = null;
+  if (W.readFailed) W.note = { text: `Couldn't read ${name} from Onshape. Press ↻ to read it again.` };
+  else if (!W.current) W.note = { text: "Add a Sheet layout feature to this Part Studio, then press ↻." };
+  else if (state.kind === "building") W.note = { text: `Onshape is still building ${name}. Press ↻ in a moment.` };
+  else if (state.kind === "noParts") W.note = { text: `${name} has no parts yet. Pick some, then press ↻.` };
+  else if (state.kind === "laidOut")
+    W.note = { text: `${name} is laid out, and every part is as it was laid out.`, relayout: true };
+  if (W.note) {
+    stopRun("stopped");
+    clearRun();
+    return;
+  }
+  if (W.text === state.text && W.runFor === W.current && W.run && !W.ended) return; // the same parts, still packing: keep the run
+  const parsed = parseExport(L.withPartsInHoles(state.text, settings.partsInHoles !== false));
+  if (parsed.error) {
+    stopRun("stopped");
+    clearRun();
+    W.note = { text: `${name}'s export can't be read: ${parsed.error}` };
+    return;
+  }
+  W.text = state.text;
+  W.data = parsed.data;
+  W.runFor = W.current;
+  startRun(state.text);
+}
+
+function clearRun() {
+  W.runId++; // (what is still to come of the last run isn't shown any more)
+  checker.begin(null, () => {});
+  clearInterval(W.timer);
+  W.run = W.text = W.data = W.runFor = W.timer = W.ended = W.problem = W.applied = null;
+  show(null);
+}
+
+/** A new run: the seed is the export text (the same parts run the same tries); Lay out again adds the time. */
+function startRun(seed) {
+  stopRun("stopped");
+  const id = ++W.runId;
+  Object.assign(W, { problem: null, tries: 0, started: Date.now(), took: null, ended: null, stopReason: null, applied: null });
+  show(null);
+  checker.begin(W.data, gotChecked);
+  const bytes = engineBytes();
+  const run = startNesting(W.data, {
+    seed,
+    // the browser's threads minus one (compute.threads is already "but one"), at least 2, and one left for the check
+    workers: Math.max(2, Math.min(MAX_WORKERS - 1, frcshaper.compute.threads)),
+    createWorker: () => {
+      const worker = frcshaper.compute.worker(packWorker);
+      worker.postMessage({ nestWasm: bytes });
+      return worker;
+    },
+    onBest: (best) => id === W.runId && checker.check(best),
+    onProgress: (p) => {
+      if (id === W.runId) W.tries = p.tries;
+    },
+  });
+  W.run = run;
+  clearInterval(W.timer);
+  W.timer = setInterval(() => render(), TICK);
+  const end = (reason) => {
+    W.ended = reason;
+    W.took = Date.now() - W.started;
+    clearInterval(W.timer);
+    W.timer = null;
+    render();
+  };
+  run.done.then(
+    (r) => {
+      if (id !== W.runId) return;
+      W.tries = r.tries ?? W.tries;
+      end(W.stopReason ?? (r.none ? "none" : r.stopped ? "stopped" : "quiet"));
+    },
+    (e) => {
+      if (id !== W.runId) return;
+      frcshaper.log("Nest: the packing failed", String(e?.message ?? e));
+      end("failed");
+    },
+  );
+}
+
+function stopRun(reason) {
+  if (W.run && !W.ended) {
+    W.stopReason = reason;
+    W.run.stop();
+  }
+}
+
+/** A layout of this run came back from the check: shown when it passed; the one before stays when it didn't. */
+function gotChecked(best, answer) {
+  W.problem = answer.error ? `it couldn't be checked (${answer.error})` : (answer.problems[0] ?? null);
+  if (W.problem) frcshaper.log("Nest: a layout that didn't pass the check isn't shown:", W.problem);
+  else {
+    const { placed, missing, use, drawing } = answer;
+    show({ layout: best.layout, text: JSON.stringify(best.layout), sheets: best.sheets, tooBig: best.tooBig, placed, missing, use, drawing });
+    if (W.applied && !W.applying && !W.result.endsWith(BETTER)) W.result = `${W.result} ${BETTER}`.trim(); // "Applied. A better…"
+  }
+  render();
+}
+const BETTER = "A better layout came in. Apply again to use it.";
+
+/** The window's text, fields and buttons, from W. `refused`: the pieces FRCShaper wouldn't show. */
+function spec(refused) {
+  const buttons = [];
+  const lines = [];
+  const shown = W.shown;
+  if (W.note) {
+    lines.push(W.note.text);
+    if (W.result) lines.push(W.result);
+    if (W.note.relayout) buttons.push({ id: "relayout", label: "Lay out again", onClick: () => relayout() });
+  } else {
+    // (stopped with a layout still being checked: it isn't "No layout" yet)
+    const ended = !!W.ended && !checker.checking;
+    lines.push(L.headline({ placedCount: shown?.placed, total: L.totalCopies(W.data), sheets: shown?.sheets ?? 0, ended }));
+    const status = L.statusLine({ use: shown?.use, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
+    lines.push(W.ended ? `${status} ${L.ENDED[W.ended]}` : status);
+    if (W.problem) lines.push(`${shown ? "A newer layout isn't shown" : "The layout can't be used"}: ${W.problem}`);
+    if (W.result) lines.push(W.result);
+    if (refused.drawing) lines.push("The drawing couldn't be shown here. The layout is fine: Apply and Download DXF work.");
+    if (refused.sections) lines.push("Debug couldn't be shown here. Copy input and Copy output still copy it.");
+    if (shown) lines.push(...L.missingLines(shown.missing, shown.tooBig));
+    // Apply is the main button, and Enter presses it (in the window: Esc, with no Escape button, closes it)
+    buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown, onClick: () => apply() });
+    const stop = () => {
+      stopRun("stopped");
+      return render({ now: true });
+    };
+    if (!W.ended) buttons.push({ id: "stop", label: "Stop", onClick: stop });
+    else
+      buttons.push({
+        id: "again",
+        label: "Lay out again",
+        onClick: () => {
+          W.result = "";
+          startRun(`${W.text}${Date.now()}`); // another seed: another run
+          return render({ now: true });
+        },
+      });
+    buttons.push({ id: "dxf", label: "Download DXF", disabled: !shown, onClick: () => downloadDxf() });
+    buttons.push({ id: "copyInput", label: "Copy input", onClick: () => frcshaper.ui.copy(W.text ?? "") });
+    buttons.push({ id: "copyOutput", label: "Copy output", disabled: !shown, onClick: () => frcshaper.ui.copy(W.shown?.text ?? "") });
+  }
+  const fields = [];
+  if (W.features.length >= 2)
+    fields.push({
+      id: "feature",
+      type: "pick",
+      label: "Sheet layout",
+      value: W.current,
+      options: W.features.map((f) => ({ id: f.handle, label: f.name })),
+    });
+  return {
+    title: "Nest",
+    titleButtons: [{ id: "read", label: "↻", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) }],
+    body: L.fitBody(lines),
+    fields,
+    buttons,
+    onChange: (values) => {
+      if (values.feature && values.feature !== W.current) {
+        W.current = values.feature;
+        W.result = "";
+        startForCurrent();
+        render({ now: true });
+      }
+    },
+  };
+}
+
+/** Debug: the export and the best layout so far, each a section that starts closed (they keep what the person left them at). */
+function sections() {
+  if (W.note) return [];
+  return [
+    { id: "input", title: "Debug: input (the export)", body: L.debugText(W.text ?? "", "Copy input") },
+    { id: "output", title: "Debug: output (the best layout so far)", body: W.shown ? L.debugText(W.shown.text, "Copy output") : "No layout yet." },
+  ];
+}
+
+function result(text) {
+  W.result = text;
+  return render({ now: true });
+}
+
+/** Apply (the person's click): stops the run and writes the layout shown into Sheet layout's `layout`, one Ctrl+Z. */
+async function apply() {
+  if (W.applying) return result("Wait for the last layout to finish first.");
+  const shown = W.shown; // what the person saw when they pressed it
+  const feature = W.current;
+  const run = W.runId;
+  if (!shown) return result("There's no layout to apply yet.");
+  W.applying = true;
+  let said = "";
+  try {
+    const ctx = await frcshaper.context();
+    if (ctx.tab !== "partStudio" || ctx.tabId !== W.tabId) {
+      said = "Go back to the Part Studio with the Sheet layout to apply.";
+      return;
+    }
+    stopRun("apply");
+    result("Applying…"); // (not waited for: the click's 30 seconds are for the edit)
+    await frcshaper.nameStep("Nest");
+    const update = frcshaper.ps.update(feature, { layout: shown.text });
+    const r = await within(update, APPLY_WAIT);
+    // (Onshape can take a minute: by now it may be another run, or another feature, that is shown)
+    if (run === W.runId) W.applied = shown;
+    if (r === TIMEOUT) {
+      update.then(() => frcshaper.track("apply")).catch(() => {});
+      said = "Onshape is still saving the layout. Check Sheet layout before applying again.";
+      return;
+    }
+    frcshaper.track("apply");
+    // (only the build state can be read: not the warning's text)
+    said =
+      r.status === "warning"
+        ? "Applied, with a warning: Sheet layout shows it in the feature list."
+        : r.status === "error"
+          ? "Sheet layout failed with this layout: see its error in the feature list."
+          : "Applied.";
+    // (one that was still being checked when Apply was pressed)
+    if (run === W.runId && W.shown !== shown) said += ` ${BETTER}`;
+  } catch (e) {
+    said = dialogOpen(e)
+      ? "Close the open dialog or sketch in Onshape, then Apply again."
+      : busy(e)
+        ? "FRCShaper is busy. Apply again when it's done."
+        : `Couldn't apply: ${why(e)}`;
+  } finally {
+    W.applying = false;
+    await result(W.current === feature ? said : `${nameOf(feature)}: ${said}`);
+  }
+}
+
+/** Lay out again on a feature that is laid out (the person's click): empty its layout so it exports, then pack. */
+async function relayout() {
+  const feature = W.current;
+  const opening = nestWindow.opening;
+  await result(`Emptying ${nameOf(feature)}'s layout, so it lists its parts again…`);
+  try {
+    await frcshaper.nameStep("Nest");
+    if ((await within(frcshaper.ps.update(feature, { layout: "" }), APPLY_WAIT)) === TIMEOUT)
+      return await result("Onshape is still saving. Press ↻ in a moment.");
+  } catch (e) {
+    return await result(dialogOpen(e) ? "Close the open dialog or sketch in Onshape, then try again." : `Couldn't empty the layout: ${why(e)}`);
+  }
+  await waitForExport(feature, INSERT_WAIT);
+  await openWindow({ prefer: feature, within: opening });
+}
+
+async function downloadDxf() {
+  const shown = W.shown;
+  if (!shown) return;
+  const name = L.dxfName(nameOf(W.current), shown.sheets);
+  try {
+    const text = await checker.dxf(shown.layout);
+    await frcshaper.files.save(name, text);
+    frcshaper.track("dxf");
+  } catch (e) {
+    await result(`Couldn't make the DXF: ${why(e)}`); // (nothing to say it in when the window was closed)
+  }
+}
+
+// ── Start ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+(async () => {
+  await loadSettings();
+  units = (await frcshaper.context()).units;
+  // the line is there from the start (FRCShaper checks its match); its title and pills follow the selection
+  await addLine({ ok: false, why: "", hide: true });
+
+  frcshaper.on("selection", (items) => {
+    rejudge(items);
+  });
+  frcshaper.on("settings", async (values) => {
+    Object.assign(settings, values);
+    rejudge(await frcshaper.selection.get());
+  });
+  frcshaper.on("tab", (ctx) => {
+    units = ctx.units;
+    featuresRead = null;
+    outlines.clear();
+  });
+  frcshaper.on("change", (c) => {
+    if (c.features.added.length || c.features.changed.length || c.features.removed.length) {
+      featuresRead = null;
+      outlines.clear();
+    }
+  });
+  frcshaper.on("key", async (id) => {
+    if (id === "nest") {
+      const ctx = await frcshaper.context();
+      if (ctx.tab !== "partStudio") {
+        await frcshaper.ui.note("Open a Part Studio with a Sheet layout feature to nest its parts.");
+        return;
+      }
+      if (settings.nest === false) return;
+      await openWindow();
+    }
+  });
+})();

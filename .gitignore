@@ -1,0 +1,3 @@
+node_modules/
+# written by build.mjs: the two workers, bundled
+src/gen/

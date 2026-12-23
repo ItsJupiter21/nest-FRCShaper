@@ -1,0 +1,167 @@
+{
+  "id": "frcshaper.nest",
+  "name": "Nest",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "description": "Lays flat parts out on sheets in a Part Studio: a line on flat parts adds Sheet layout, and Shift+M opens Nest, which packs them with nest-pack and applies the layout.",
+  "league": [
+    "frc",
+    "ftc"
+  ],
+  "where": [
+    "partStudio",
+    "assembly"
+  ],
+  "permissions": [
+    "selection",
+    "prompts",
+    "read",
+    "partStudio",
+    "partStudioEdit",
+    "exportData",
+    "download",
+    "clipboard"
+  ],
+  "settings": [
+    {
+      "id": "nest",
+      "type": "switch",
+      "label": "Nest (Shift+M in a Part Studio)",
+      "default": true
+    },
+    {
+      "id": "sheet",
+      "type": "pick",
+      "label": "Sheet: which sheet the line's Sheet pill starts on",
+      "default": "1000x600",
+      "options": [
+        {
+          "id": "1000x600",
+          "label": "1000 × 600 mm"
+        },
+        {
+          "id": "2x4ft",
+          "label": "2 × 4 ft"
+        },
+        {
+          "id": "2x2ft",
+          "label": "2 × 2 ft"
+        },
+        {
+          "id": "2x3ft",
+          "label": "2 × 3 ft"
+        },
+        {
+          "id": "4x4ft",
+          "label": "4 × 4 ft"
+        },
+        {
+          "id": "4x8ft",
+          "label": "4 × 8 ft"
+        },
+        {
+          "id": "2000x1000",
+          "label": "2000 × 1000 mm"
+        },
+        {
+          "id": "2500x1250",
+          "label": "2500 × 1250 mm"
+        },
+        {
+          "id": "own",
+          "label": "Your own sheet (below)"
+        }
+      ]
+    },
+    {
+      "id": "ownSheet",
+      "type": "list",
+      "label": "Your own sheet (added to the Sheet pill)",
+      "max": 1,
+      "fields": [
+        {
+          "id": "w",
+          "type": "number",
+          "label": "Width",
+          "unit": "mm",
+          "min": 50,
+          "max": 10000
+        },
+        {
+          "id": "h",
+          "type": "number",
+          "label": "Height",
+          "unit": "mm",
+          "min": 50,
+          "max": 10000
+        }
+      ],
+      "default": []
+    },
+    {
+      "id": "margin",
+      "type": "number",
+      "label": "Edge margin for new Sheet layouts (separate from the spacing)",
+      "unit": "mm",
+      "min": 0,
+      "max": 200,
+      "default": 10
+    },
+    {
+      "id": "partsInHoles",
+      "type": "switch",
+      "label": "Parts in holes (for exports that don't say it themselves)",
+      "default": true
+    },
+    {
+      "id": "featureLimit",
+      "type": "pick",
+      "label": "Advanced, where Nest comes up: feature limit",
+      "default": "under10",
+      "options": [
+        {
+          "id": "under5",
+          "label": "Under 5"
+        },
+        {
+          "id": "under10",
+          "label": "Under 10"
+        },
+        {
+          "id": "under20",
+          "label": "Under 20"
+        },
+        {
+          "id": "any",
+          "label": "Any"
+        }
+      ]
+    },
+    {
+      "id": "noOriginCube",
+      "type": "switch",
+      "label": "Advanced, where Nest comes up: not with an Origin Cube",
+      "default": true
+    },
+    {
+      "id": "line",
+      "type": "switch",
+      "label": "Features: the \"Nest on sheets\" line (needs Nest on)",
+      "default": true
+    },
+    {
+      "id": "linkedRef",
+      "type": "text",
+      "label": "Linked FeatureScript: your own Sheet layout (reference or toolbar name)",
+      "default": "",
+      "max": 300
+    }
+  ],
+  "keys": [
+    {
+      "id": "nest",
+      "label": "Open Nest",
+      "default": "Shift+M"
+    }
+  ]
+}
