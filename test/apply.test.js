@@ -56,3 +56,13 @@ test("Stop, Lay out again, Download DXF, Debug; Apply refused on another tab", {
   await pressWindow(world, "again");
   assert.match(body(world), /^Laying out…/);
 });
+
+test("Apply says so when Onshape is still building after the wait", { timeout: 90_000 }, async () => {
+  const world = await loadNest({ features: [sheetLayoutFeature("hs1", "Plates", "")], variables: [{ handle: "hs1", name: "sheetLayout", value: SAMPLE }] });
+  await world.pressKey("nest");
+  await until(() => buttons(world).includes("apply"), 60_000, "a layout");
+  const update = world.api.ps.update;
+  world.api.ps.update = async (...a) => ({ ...(await update(...a)), status: null });
+  await pressWindow(world, "apply");
+  assert.match(body(world), /Applied, but Onshape is still building it\./);
+});

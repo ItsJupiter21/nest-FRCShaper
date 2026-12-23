@@ -19995,8 +19995,8 @@
   var why = (e) => String(e?.message ?? e).replace(/^[^:]*?: /, "");
   var dialogOpen = (e) => /dialog|sketch/i.test(why(e));
   var busy = (e) => /busy/i.test(why(e));
-  var refRefused = (e) => /invalid type/i.test(why(e));
-  var SETTING_IDS = ["nest", "line", "sheet", "ownSheet", "margin", "partsInHoles", "featureLimit", "noOriginCube", "linkedRef"];
+  var refRefused = (e) => /invalid type|didn't take that version/i.test(why(e));
+  var SETTING_IDS = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "featureLimit", "noOriginCube", "linkedRef"];
   var settings = {};
   var units = "in";
   async function loadSettings() {
@@ -20029,7 +20029,7 @@
     return parts.length ? parts : null;
   }
   async function judge(items) {
-    if (!settings.nest || !settings.line) return { hide: true };
+    if (!settings.line) return { hide: true };
     const ctx = await frcshaper.context();
     units = ctx.units;
     if (ctx.tab !== "partStudio") return { hide: true };
@@ -20438,7 +20438,7 @@
         return;
       }
       frcshaper.track("apply");
-      said = r.status === "warning" ? "Applied, with a warning: Sheet layout shows it in the feature list." : r.status === "error" ? "Sheet layout failed with this layout: see its error in the feature list." : "Applied.";
+      said = r.status === "warning" ? "Applied, with a warning: Sheet layout shows it in the feature list." : r.status === "error" ? "Sheet layout failed with this layout: see its error in the feature list." : r.status ? "Applied." : "Applied, but Onshape is still building it. Check Sheet layout in the feature list.";
       if (run === W.runId && W.shown !== shown) said += ` ${BETTER}`;
     } catch (e) {
       said = dialogOpen(e) ? "Close the open dialog or sketch in Onshape, then Apply again." : busy(e) ? "FRCShaper is busy. Apply again when it's done." : `Couldn't apply: ${why(e)}`;
@@ -20507,7 +20507,6 @@
           await frcshaper.ui.note("Open a Part Studio with a Sheet layout feature to nest its parts.");
           return;
         }
-        if (settings.nest === false) return;
         await openWindow();
       }
     });

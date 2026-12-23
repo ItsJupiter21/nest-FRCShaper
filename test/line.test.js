@@ -51,8 +51,6 @@ test("the line only comes up in Part Studios for laying out, and follows its swi
   assert.equal((await labels(world)).length, 1);
   await world.setSettings({ line: false });
   assert.deepEqual(await labels(world), []);
-  await world.setSettings({ line: true, nest: false });
-  assert.deepEqual(await labels(world), []);
 });
 
 test("several picked parts go in as Sheet layout's parts; 'All … thick' as a thickness", async () => {
@@ -105,6 +103,14 @@ test("Nest's references are full ones, as ps.addTool takes them; an older versio
   await world.clickLine("nest");
   assert.deepEqual(world.refs, [SHEET_LAYOUT_REF, OLDER_REF]);
   for (const ref of [SHEET_LAYOUT_REF, OLDER_REF]) assert.match(ref, /^d[0-9a-f]{24}::v[0-9a-f]{24}::e[0-9a-f]{24}::m[0-9a-f]{24}#sheetLayout$/);
+  assert.equal(sheetLayouts(world).length, 1);
+});
+
+test("an older version is tried too when FRCShaper couldn't add the newest at all", async () => {
+  const world = await loadNest({ refuse: (ref) => ref !== OLDER_REF && "Onshape didn't take that version of the feature: it wasn't found" });
+  await world.select(["hf1"]);
+  await world.clickLine("nest");
+  assert.deepEqual(world.refs, [SHEET_LAYOUT_REF, OLDER_REF]);
   assert.equal(sheetLayouts(world).length, 1);
 });
 

@@ -1,7 +1,7 @@
 # Nest
 
 Click a plate in an Onshape Part Studio, press Enter, and every plate of that thickness is laid out on sheets, ready to cut.
-Nest is a mod that comes with [FRCShaper](https://www.frcshaper.org) from 0.468.0. It packs with
+Nest is a mod that comes with [FRCShaper](https://www.frcshaper.org) from 0.469.0. It packs with
 [nest-pack](https://github.com/ItsJupiter21/nest-pack), which you can
 [try in your browser](https://itsjupiter21.github.io/nest-pack/).
 

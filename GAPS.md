@@ -15,7 +15,7 @@ what Nest assumes. None of these is worked around with anything undocumented.
 | What | Looked in | What Nest assumes |
 | --- | --- | --- |
 | The errors' wording when a dialog or sketch is open, or FRCShaper is busy. There is no code to tell them by. | Clicks and undo; When something doesn't work | "dialog" or "sketch", and "busy", in the message. Otherwise it shows the message as it is. |
-| How a document's refusal of a FeatureScript version reads from `ps.featureScript`. "Feature has invalid type" is quoted once. | Part Studio: FeatureScripts | "invalid type" in the message: only then is the next reference tried, so a late failure can't insert twice. |
+| How a document's refusal of a FeatureScript version reads from `ps.featureScript`. "Feature has invalid type" is quoted once. | Part Studio: FeatureScripts | "invalid type" or "didn't take that version" in the message: only then is the next reference tried, so a late failure can't insert twice. |
 | The type of FRCShaper's own Origin Cube in `ps.features()`. | Part Studio; reference: ps, ours | "Origin Cube" in its type or its name. |
 | Whether waiting for a `compute` worker's answer keeps a click a click. Code after a timer isn't part of it; for a worker's message nothing is said. | Clicks and undo; Heavy work; When something doesn't work | It does, within the 30 seconds: Download DXF waits for the check worker, then calls `files.save`. |
 | How much `ui.copy` and `files.save` take. | reference: ui, files | A 1 MB export and a 4 MB DXF. |
