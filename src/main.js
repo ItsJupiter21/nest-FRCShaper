@@ -10,6 +10,7 @@ import { keys } from "../mod.json";
 import * as L from "./logic.js";
 import { createChecker } from "./checker.js";
 import { createWindow } from "./window.js";
+import { drawingOf } from "./drawing.js";
 import { engineBytes } from "./engine-bytes.js";
 import { packWorker } from "./gen/pack-worker.js";
 import { checkWorker } from "./gen/check-worker.js";
@@ -19,11 +20,12 @@ const KEY = keys.find((k) => k.id === "nest").default;
 
 /**
  * Sheet layout in Nest's public document: its document, version and Feature Studio (nest-pack's featurescript/README.md and
- * fsrun-imports.json). The microversion has to be there, but any 24 hex digits do (the docs' Part Studio page). V31 is the
- * newest (2026-12-17); V24 is for a document that has loaded that one and refuses V31.
+ * fsrun-imports.json). The microversion has to be there, but any 24 hex digits do (the docs' Part Studio page). V32 is the
+ * newest (2026-12-23: a nearly square bar counts as the thickness of its plate); V24 is for a document that has loaded that
+ * one and refuses V32.
  */
 const sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
-export const SHEET_LAYOUT_REF = sheetLayoutRef("8e4fb6c30ba01633b0fac869");
+export const SHEET_LAYOUT_REF = sheetLayoutRef("250ce61dd52d8d20a03ae2b0");
 export const SHEET_LAYOUT_OLDER = sheetLayoutRef("7f27235ec38971792cdf279d");
 export const SHEET_LAYOUT_NAME = "Sheet layout";
 
@@ -158,31 +160,8 @@ async function runLine(selection, values) {
   const sheets = L.sheetsOnOffer(settings.ownSheet);
   const sheet = sheets.find((s) => s.id === values.sheet) ?? sheets[0];
   const every = result.parts.length === 1 || values.parts === "all";
-  const spacing = L.spacingOf(values.spacing);
-  const job = { every, thickness: result.thickness, parts: result.parts, sheet };
-  if (spacing) return insert({ ...job, spacingExpr: spacing.expr });
-  // Custom…: pills can't take a typed length, so a card asks for it; its button is the click that inserts
-  const card = await frcshaper.ui.card({
-    title: "Nest: spacing",
-    body: `The distance between parts, at most ${L.length(L.MAX_CUSTOM_SPACING, units)}.`,
-    fields: [{ id: "spacing", type: "number", label: "Spacing", unit: "mm", value: 10, min: 0, max: L.MAX_CUSTOM_SPACING }],
-    buttons: [
-      {
-        id: "nest",
-        label: "Nest",
-        key: "Enter",
-        onClick: async (v) => {
-          const mm = Number(v.spacing);
-          if (!(mm >= 0 && mm <= L.MAX_CUSTOM_SPACING)) {
-            await frcshaper.ui.note(`The spacing must be 0 to ${L.length(L.MAX_CUSTOM_SPACING, units)}.`);
-            return;
-          }
-          await card.close();
-          await insert({ ...job, spacingExpr: L.lengthExpr(mm) });
-        },
-      },
-    ],
-  });
+  const spacing = L.spacingOf(values.spacing) ?? L.spacingOf(L.defaultSpacing(units));
+  return insert({ every, thickness: result.thickness, parts: result.parts, sheet, spacingExpr: spacing.expr });
 }
 
 /** The references to try for Sheet layout: the person's own copy (Settings), else Nest's newest, an older one, and the toolbar's by name. */
@@ -216,15 +195,8 @@ async function insert({ every, thickness, parts, sheet, spacingExpr }) {
     return;
   }
   featuresRead = null;
-  const state = await waitForExport(feature, INSERT_WAIT);
-  const name = L.sheetLabel(sheet, units);
-  await openWindow({
-    prefer: feature,
-    message:
-      state.kind === "ok"
-        ? `Added Sheet layout (${name}). Press Apply in Nest once you like the layout.`
-        : "Added Sheet layout, but it doesn't list any parts yet. The Nest window explains why.",
-  });
+  await waitForExport(feature, INSERT_WAIT);
+  await openWindow({ prefer: feature });
 }
 
 /**
@@ -275,6 +247,8 @@ const W = {
   ended: null, // why the run ended: a key of L.ENDED
   stopReason: null,
   result: "",
+  dxfNote: "", // why the DXF couldn't be made
+  emptying: false, // Lay out again is emptying the feature's layout
   applying: false,
   applied: null, // the `shown` last applied
   timer: null,
@@ -285,11 +259,13 @@ const nameOf = (handle) => W.features.find((f) => f.handle === handle)?.name ?? 
 const checker = createChecker({ start: () => frcshaper.compute.worker(checkWorker), log: (...a) => frcshaper.log(...a) });
 
 const NO_DRAWING = { shapes: [] };
+/** The sheet with nothing on it yet, until the first layout. */
+let emptySheet = NO_DRAWING;
 const nestWindow = createWindow({
   ui: frcshaper.ui,
   text: spec,
   pieces: {
-    drawing: () => ({ key: `${W.shownId}`, value: W.shown?.drawing ?? NO_DRAWING }),
+    drawing: () => ({ key: `${W.runId} ${W.shownId}`, value: W.shown?.drawing ?? (W.data ? emptySheet : NO_DRAWING) }),
     sections: () => ({ key: W.note ? "note" : `${W.runId} ${W.shownId}`, value: sections() }),
   },
   empty: { drawing: NO_DRAWING, sections: [] },
@@ -307,6 +283,7 @@ const render = (options) => nestWindow.render(options);
 function show(layout) {
   W.shown = layout;
   W.shownId++;
+  W.dxfNote = "";
 }
 
 /** Reads the Part Studio's Sheet layout features and their exports. */
@@ -327,7 +304,7 @@ async function readAll() {
  * Opens the window (or reads again when it is open): every time it opens it reads the Part Studio. `within`: only while this
  * opening of the window is still there (a button in it: the person may close it during the reads).
  */
-async function openWindow({ prefer = null, message = "", within: opening = null } = {}) {
+async function openWindow({ prefer = null, within: opening = null } = {}) {
   const ctx = await frcshaper.context();
   units = ctx.units;
   await readAll();
@@ -339,7 +316,6 @@ async function openWindow({ prefer = null, message = "", within: opening = null 
     : has(W.current)
       ? W.current
       : (W.features.find((f) => W.reads.get(f.handle)?.kind === "ok") ?? W.features[0])?.handle ?? null;
-  W.result = message;
   startForCurrent();
   await nestWindow.open();
 }
@@ -349,6 +325,10 @@ function startForCurrent() {
   const name = nameOf(W.current);
   const state = W.reads.get(W.current);
   W.note = null;
+  // What's shown stays for a feature that is as it was: its export is the same, or its layout (Apply's) fits every part, so it
+  // wrote none.
+  const mine = W.data && W.runFor === W.current;
+  if (mine && !W.readFailed && (W.shown || (W.run && !W.ended)) && (state?.kind === "laidOut" || (state?.kind === "ok" && state.text === W.text))) return;
   if (W.readFailed) W.note = { text: `Couldn't read ${name} from Onshape. Press ↻ to read it again.` };
   else if (!W.current) W.note = { text: "Add a Sheet layout feature to this Part Studio, then press ↻." };
   else if (state.kind === "building") W.note = { text: `Onshape is still building ${name}. Press ↻ in a moment.` };
@@ -360,7 +340,6 @@ function startForCurrent() {
     clearRun();
     return;
   }
-  if (W.text === state.text && W.runFor === W.current && W.run && !W.ended) return; // the same parts, still packing: keep the run
   const parsed = parseExport(L.withPartsInHoles(state.text, settings.partsInHoles !== false));
   if (parsed.error) {
     stopRun("stopped");
@@ -370,6 +349,7 @@ function startForCurrent() {
   }
   W.text = state.text;
   W.data = parsed.data;
+  emptySheet = drawingOf(parsed.data, [], 1);
   W.runFor = W.current;
   startRun(state.text);
 }
@@ -379,6 +359,7 @@ function clearRun() {
   checker.begin(null, () => {});
   clearInterval(W.timer);
   W.run = W.text = W.data = W.runFor = W.timer = W.ended = W.problem = W.applied = null;
+  W.result = ""; // (a note is shown instead)
   show(null);
 }
 
@@ -387,6 +368,7 @@ function startRun(seed) {
   stopRun("stopped");
   const id = ++W.runId;
   Object.assign(W, { problem: null, tries: 0, started: Date.now(), took: null, ended: null, stopReason: null, applied: null });
+  W.result = W.applying ? "Applying…" : "";
   show(null);
   checker.begin(W.data, gotChecked);
   const bytes = engineBytes();
@@ -448,60 +430,64 @@ function gotChecked(best, answer) {
 }
 const BETTER = "A better layout came in. Apply again to use it.";
 
-/** The window's text, fields and buttons, from W. `refused`: the pieces FRCShaper wouldn't show. */
+/** The window's rows (top to bottom), fields and buttons, from W. `refused`: the pieces FRCShaper wouldn't show. */
 function spec(refused) {
-  const buttons = [];
-  const lines = [];
+  const buttons = [], fields = [], rows = [];
   const shown = W.shown;
+  const small = (text) => text && rows.push({ kind: "text", text, small: true });
+  if (W.features.length >= 2) {
+    fields.push({
+      id: "feature",
+      type: "pick",
+      label: "Sheet layout feature",
+      value: W.current,
+      options: W.features.map((f) => ({ id: f.handle, label: f.name })),
+      keepsEnter: true, // (Enter there picks the feature)
+    });
+    rows.push({ kind: "field", id: "feature" });
+  }
   if (W.note) {
-    lines.push(W.note.text);
-    if (W.result) lines.push(W.result);
-    if (W.note.relayout) buttons.push({ id: "relayout", label: "Lay out again", onClick: () => relayout() });
+    rows.push({ kind: "text", text: W.result || W.note.text, tone: "dim" });
+    if (W.note.relayout) {
+      buttons.push({ id: "relayout", label: "Lay out again", main: false, disabled: W.emptying, onClick: () => relayout() });
+      rows.push({ kind: "buttons", buttons: ["relayout"], wide: true });
+    }
   } else {
     // (stopped with a layout still being checked: it isn't "No layout" yet)
     const ended = !!W.ended && !checker.checking;
-    lines.push(L.headline({ placedCount: shown?.placed, total: L.totalCopies(W.data), sheets: shown?.sheets ?? 0, ended }));
     const status = L.statusLine({ use: shown?.use, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
-    lines.push(W.ended ? `${status} ${L.ENDED[W.ended]}` : status);
-    if (W.problem) lines.push(`${shown ? "A newer layout isn't shown" : "The layout can't be used"}: ${W.problem}`);
-    if (W.result) lines.push(W.result);
-    if (refused.drawing) lines.push("The drawing couldn't be shown here. The layout is fine: Apply and Download DXF work.");
-    if (refused.sections) lines.push("Debug couldn't be shown here. Copy input and Copy output still copy it.");
-    if (shown) lines.push(...L.missingLines(shown.missing, shown.tooBig));
     // Apply is the main button, and Enter presses it (in the window: Esc, with no Escape button, closes it)
-    buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown, onClick: () => apply() });
+    buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown || W.applying, onClick: () => apply() });
     const stop = () => {
       stopRun("stopped");
       return render({ now: true });
     };
+    const again = () => {
+      startRun(`${W.text}${Date.now()}`); // another seed: another run
+      return render({ now: true });
+    };
     if (!W.ended) buttons.push({ id: "stop", label: "Stop", onClick: stop });
-    else
-      buttons.push({
-        id: "again",
-        label: "Lay out again",
-        onClick: () => {
-          W.result = "";
-          startRun(`${W.text}${Date.now()}`); // another seed: another run
-          return render({ now: true });
-        },
-      });
+    else buttons.push({ id: "again", label: "Lay out again", onClick: again });
     buttons.push({ id: "dxf", label: "Download DXF", disabled: !shown, onClick: () => downloadDxf() });
-    buttons.push({ id: "copyInput", label: "Copy input", onClick: () => frcshaper.ui.copy(W.text ?? "") });
-    buttons.push({ id: "copyOutput", label: "Copy output", disabled: !shown, onClick: () => frcshaper.ui.copy(W.shown?.text ?? "") });
-  }
-  const fields = [];
-  if (W.features.length >= 2)
-    fields.push({
-      id: "feature",
-      type: "pick",
-      label: "Sheet layout",
-      value: W.current,
-      options: W.features.map((f) => ({ id: f.handle, label: f.name })),
+    rows.push({
+      kind: "head",
+      title: L.headline({ placedCount: shown?.placed, total: L.totalCopies(W.data), sheets: shown?.sheets ?? 0, ended }),
+      text: W.ended ? `${status} ${L.ENDED[W.ended]}` : status,
+      buttons: [W.ended ? "again" : "stop", "apply"],
     });
+    if (W.problem) small(`${shown ? "A newer layout isn't shown" : "The layout can't be used"}: ${W.problem}`);
+    small(W.result);
+    if (refused.drawing) small("The drawing couldn't be shown here. The layout is fine: Apply and Download DXF work.");
+    if (refused.sections) small("Debug couldn't be shown here.");
+    if (shown?.missing.length) rows.push({ kind: "list", items: L.missingLines(shown.missing, shown.tooBig), tone: "warn" });
+    rows.push({ kind: "drawing" });
+    rows.push({ kind: "buttons", buttons: ["dxf"], text: W.dxfNote, tone: "warn" });
+    rows.push({ kind: "section", id: "debug" });
+  }
   return {
     title: "Nest",
     titleButtons: [{ id: "read", label: "↻", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) }],
-    body: L.fitBody(lines),
+    rows,
     fields,
     buttons,
     onChange: (values) => {
@@ -515,12 +501,18 @@ function spec(refused) {
   };
 }
 
-/** Debug: the export and the best layout so far, each a section that starts closed (they keep what the person left them at). */
+/** Debug: the export and the best layout so far, to copy into a bug report or nest-pack's page. Closed at first. */
 function sections() {
   if (W.note) return [];
   return [
-    { id: "input", title: "Debug: input (the export)", body: L.debugText(W.text ?? "", "Copy input") },
-    { id: "output", title: "Debug: output (the best layout so far)", body: W.shown ? L.debugText(W.shown.text, "Copy output") : "No layout yet." },
+    {
+      id: "debug",
+      title: "Debug",
+      boxes: [
+        { label: "Input (the export)", text: W.text ?? "" },
+        { label: "Output (the best layout so far)", text: W.shown?.text ?? "" },
+      ],
+    },
   ];
 }
 
@@ -582,6 +574,7 @@ async function apply() {
 async function relayout() {
   const feature = W.current;
   const opening = nestWindow.opening;
+  W.emptying = true;
   await result(`Emptying ${nameOf(feature)}'s layout, so it lists its parts again…`);
   try {
     await frcshaper.nameStep("Nest");
@@ -589,8 +582,11 @@ async function relayout() {
       return await result("Onshape is still saving. Press ↻ in a moment.");
   } catch (e) {
     return await result(dialogOpen(e) ? "Close the open dialog or sketch in Onshape, then try again." : `Couldn't empty the layout: ${why(e)}`);
+  } finally {
+    W.emptying = false;
   }
   await waitForExport(feature, INSERT_WAIT);
+  W.result = "";
   await openWindow({ prefer: feature, within: opening });
 }
 
@@ -603,7 +599,8 @@ async function downloadDxf() {
     await frcshaper.files.save(name, text);
     frcshaper.track("dxf");
   } catch (e) {
-    await result(`Couldn't make the DXF: ${why(e)}`); // (nothing to say it in when the window was closed)
+    W.dxfNote = `Couldn't make the DXF: ${why(e)}`;
+    await render({ now: true }); // (nothing to say it in when the window was closed)
   }
 }
 

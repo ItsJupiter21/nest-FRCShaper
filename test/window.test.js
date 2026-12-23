@@ -1,7 +1,7 @@
 // The Nest window as a person uses it, on the test kit's fake (nest-world.js), with real packing and check workers.
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
-import { worldsOf, pressWindow, body, buttons, until, sheetLayoutFeature, SAMPLE } from "./nest-world.js";
+import { worldsOf, pressWindow, body, buttons, until, sheetLayoutFeature, SAMPLE, SAMPLE_LAYOUT, withPlates } from "./nest-world.js";
 
 const loadNest = worldsOf(afterEach);
 
@@ -70,4 +70,19 @@ test("closing the window (× or Esc) stops the packing: onClose", { timeout: 60_
   // opened again: it reads again and packs again
   await world.pressKey("nest");
   assert.match(body(world), /^Laying out…|^All /);
+});
+
+test("closed and opened again, or ↻, with the same export: the layout found stays, stopped", async () => {
+  const world = await loadNest(withPlates(SAMPLE, { packer: "stub" }));
+  await world.pressKey("nest");
+  world.packing().best(SAMPLE_LAYOUT);
+  await until(() => buttons(world).includes("apply"), 10_000, "a layout");
+  await world.close("window");
+  await world.pressKey("nest");
+  assert.ok(buttons(world).includes("apply") && buttons(world).includes("again"));
+  assert.match(body(world), / Stopped\./);
+  await pressWindow(world, "read");
+  assert.ok(buttons(world).includes("apply"));
+  await pressWindow(world, "dxf"); // (its check worker starts again)
+  assert.equal(world.downloads.length, 1);
 });

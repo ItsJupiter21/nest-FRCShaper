@@ -2,7 +2,7 @@
 // The packing workers are stand-ins (nest-world.js); the check worker is the real one.
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
-import { body, buttons, LIMITS, pressWindow, SAMPLE, SAMPLE_LAYOUT, section, until, withPlates, worldsOf } from "./nest-world.js";
+import { body, buttons, LIMITS, pressWindow, SAMPLE, SAMPLE_LAYOUT, drawn, output, until, withPlates, worldsOf } from "./nest-world.js";
 
 const loadNest = worldsOf(afterEach);
 const COPIES = JSON.parse(SAMPLE).parts.reduce((n, p) => n + p.copies, 0);
@@ -32,7 +32,7 @@ test("a layout that fails the check is never shown or applied: the one before st
   assert.match(body(world), /^Laying out…/);
   assert.ok(!shown(world));
   await assert.rejects(pressWindow(world, "apply"), /off/);
-  assert.equal(world.window.raw.drawing.shapes.length, 0);
+  assert.ok(!drawn(world)); // (the empty sheet)
 
   world.packing().best(SAMPLE_LAYOUT);
   await until(() => shown(world), 10_000, "a good one");
@@ -67,7 +67,7 @@ test("a better layout after Apply says so; Lay out again starts without the old 
   assert.match(body(world), /^Laying out…/);
   assert.doesNotMatch(body(world), /better/);
   assert.ok(!shown(world));
-  await until(() => world.window.raw.drawing.shapes.length === 0 && section(world, "output").body === "No layout yet.", 5000, "an empty drawing");
+  await until(() => !drawn(world) && output(world) === "", 5000, "an empty drawing");
 });
 
 test("closing the window ends the check worker too, also in the middle of a check; opened again it works", async () => {

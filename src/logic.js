@@ -51,7 +51,7 @@ export function judgePicks(picks, units) {
   for (const p of picks) if (!isFlat(p.outline)) return { ok: false, why: `${p.name || "This part"} isn't flat` };
   const t = picks[0].outline.thickness;
   if (picks.some((p) => Math.abs(p.outline.thickness - t) > SAME_THICKNESS)) return { ok: false, why: "the parts aren't all the same thickness" };
-  return { ok: true, thickness: t, parts: picks.map((p) => p.part), label: picks.length === 1 ? `Nest every ${length(t, units)} part on sheets` : "Nest on sheets" };
+  return { ok: true, thickness: t, parts: picks.map((p) => p.part), label: picks.length === 1 ? `Nest every ${length(t, units, 3)} part on sheets` : "Nest on sheets" };
 }
 
 // ── Showing lengths ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -116,14 +116,14 @@ export function spacingOptions(units) {
     units === "in"
       ? SPACING_IN.map(([n, d]) => ({ id: `in:${n}/${d}`, label: `${n}/${d}"` }))
       : SPACING_MM.map((n) => ({ id: `mm:${n}`, label: `${n} mm` }));
-  return [...opts, { id: "custom", label: "Custom…" }];
+  return [...opts, { id: "custom", label: "Custom…", typed: true }];
 }
 export const defaultSpacing = (units) => (units === "in" ? "in:3/8" : "mm:10");
 
-/** A spacing pill's value as mm and as the expression Sheet layout gets: { mm, expr }, or null for "custom". */
+/** A spacing pill's value as mm and as the expression Sheet layout gets: { mm, expr }, or null for anything else. */
 export function spacingOf(id) {
-  let m = /^mm:([\d.]+)$/.exec(id ?? "");
-  if (m) return { mm: Number(m[1]), expr: `${m[1]} mm` };
+  let m = /^mm:([\d.]+)$/.exec(id ?? ""); // (one of the pill's, or a length typed into it)
+  if (m && Number(m[1]) <= MAX_CUSTOM_SPACING) return { mm: Number(m[1]), expr: `${m[1]} mm` };
   m = /^in:(\d+)\/(\d+)$/.exec(id ?? "");
   if (m) return { mm: (Number(m[1]) * 254) / (Number(m[2]) * 10), expr: `(${m[1]}/${m[2]}) in` };
   return null;
@@ -141,7 +141,7 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault }) {
       label: "Parts",
       options: [
         { id: "these", label: `These ${picks} parts` },
-        { id: "all", label: `All ${length(thickness, units)} thick` },
+        { id: "all", label: `All ${length(thickness, units, 3)} thick` },
       ],
       default: "these",
     });
@@ -151,7 +151,7 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault }) {
     options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })),
     default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id,
   });
-  pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units), default: defaultSpacing(units) });
+  pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units), default: defaultSpacing(units), max: MAX_CUSTOM_SPACING });
   return pills;
 }
 
@@ -218,15 +218,15 @@ export const totalCopies = (data) => (data?.parts ?? []).reduce((n, p) => n + (N
 /** The headline: "Laying out…", "All 19 parts on 2 sheets", "17 of 19 parts on 2 sheets", "No layout". */
 export function headline({ placedCount, total, sheets, ended }) {
   if (placedCount === undefined) return ended ? "No layout" : "Laying out…";
-  const s = `${sheets} ${sheets === 1 ? "sheet" : "sheets"}`;
-  return placedCount >= total ? `All ${total} ${total === 1 ? "part" : "parts"} on ${s}` : `${placedCount} of ${total} parts on ${s}`;
+  const s = `${count(sheets)} ${sheets === 1 ? "sheet" : "sheets"}`;
+  return placedCount >= total ? `All ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}` : `${count(placedCount)} of ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}`;
 }
 
 /** "71% packed, 120 mm free on the last sheet. 1,234 tries in 12 s." */
 export function statusLine({ use, sheets, tries, ms, units }) {
   const parts = [];
   if (use) parts.push(`${Math.round(use.efficiency * 100)}% packed, ${length(use.free, units, units === "in" ? 1 : 0)} free ${sheets === 1 ? "on the sheet" : "on the last sheet"}.`);
-  parts.push(`${count(tries)} ${tries === 1 ? "try" : "tries"} in ${Math.round(ms / 1000)} s.`);
+  parts.push(`${count(tries)} ${tries === 1 ? "try" : "tries"} in ${Math.floor(ms / 1000)} s.`);
   return parts.join(" ");
 }
 
@@ -239,34 +239,12 @@ export const ENDED = {
   failed: "The nesting couldn't run in this browser.",
 };
 
-/** The parts that didn't make it: "Part 3 (2 copies) is too big for the sheet." / "Part 4 didn't fit." */
+/** The parts that didn't make it: "Part 3 (2 copies) is too big for the sheet." / "Part 4 (1 copy) didn't fit." */
 export function missingLines(missing, tooBig = []) {
   const big = new Set(tooBig.map(String));
-  return missing.map(({ id, count: n }) => `Part ${id}${n > 1 ? ` (${n} copies)` : ""} ${big.has(String(id)) ? "is too big for the sheet." : "didn't fit."}`);
+  return missing.map(({ id, count: n }) => `Part ${id} (${count(n)} ${n === 1 ? "copy" : "copies"}) ${big.has(String(id)) ? "is too big for the sheet." : "didn't fit."}`);
 }
 
 /** "<feature name> - 2 sheets.dxf" (without what a file's name can't have) */
 export const dxfName = (feature, sheets) =>
-  `${feature.replace(/[\\/:*?"<>|]/g, "-")} - ${sheets} ${sheets === 1 ? "sheet" : "sheets"}.dxf`;
-
-/** A window's body may be 200,000 characters: lines past `max` are counted, not shown. */
-export function fitBody(lines, max = 100_000) {
-  const out = [];
-  let size = 0;
-  for (const [i, l] of lines.entries()) {
-    if (size + l.length + 1 > max - 40) {
-      out.push(`… and ${lines.length - i} more lines.`);
-      break;
-    }
-    out.push(l);
-    size += l.length + 1;
-  }
-  return out.join("\n");
-}
-
-/** What Debug shows of a long text: a section holds 200,000 characters, and an export can be a million. */
-export const DEBUG_SHOWN = 20_000;
-export function debugText(text, copyButton) {
-  if (text.length <= DEBUG_SHOWN) return text;
-  return `Only the first ${count(DEBUG_SHOWN)} of ${count(text.length)} characters are shown. ${copyButton} copies all of them.\n\n${text.slice(0, DEBUG_SHOWN)}…`;
-}
+  `${feature.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Sheet layout"} - ${sheets} ${sheets === 1 ? "sheet" : "sheets"}.dxf`;

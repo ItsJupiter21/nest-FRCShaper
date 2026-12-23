@@ -14,7 +14,7 @@ const MOD = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 /** What a window may hold (the docs' "Cards, panels and notes", and frcshaper.d.ts). */
-export const LIMITS = { workers: 16, body: 200_000, title: 80, label: 40, buttons: 6, titleButtons: 3, sections: 20, shapes: 5_000, points: 500_000 };
+export const LIMITS = { workers: 16, body: 200_000, box: 2_000_000, title: 80, label: 40, buttons: 6, titleButtons: 3, sections: 20, shapes: 5_000, points: 500_000 };
 
 export const pointsIn = (drawing) => {
   const n = (pts) => (typeof pts[0] === "number" ? pts.length / 2 : pts.length);
@@ -31,6 +31,7 @@ export function overLimit(spec) {
   if (sections.length > LIMITS.sections) return "too many sections";
   for (const x of sections) {
     if ((x.body ?? "").length > LIMITS.body) return `a section is ${x.body.length} characters`;
+    for (const b of x.boxes ?? []) if (b.text.length > LIMITS.box) return `a box is ${b.text.length} characters`;
     if (x.title.length > LIMITS.title) return "a section's title is too long";
   }
   if (drawing?.shapes.length > LIMITS.shapes) return `${drawing.shapes.length} shapes`;
@@ -186,10 +187,15 @@ export const withPlates = (text = SAMPLE, more = {}) => ({
 /** Presses a button (or title bar button) on the mod's window: an off one throws. */
 export const pressWindow = (world, id, values = {}) => world.press("window", id, values);
 
-export const body = (world) => world.window?.raw.body ?? "";
+export const body = (world) => (world.window?.raw.rows ?? []).flatMap((r) => [r.title, r.text, ...(r.items ?? [])]).filter(Boolean).join("\n");
 /** The window's buttons that are on. */
 export const buttons = (world) => (world.window?.raw.buttons ?? []).filter((b) => !b.disabled).map((b) => b.id);
 export const section = (world, id) => world.window?.raw.sections?.find((x) => x.id === id);
+/** Debug's two boxes: the export, and the best layout so far ("" before the first). */
+export const input = (world) => section(world, "debug")?.boxes[0].text;
+export const output = (world) => section(world, "debug")?.boxes[1].text;
+/** Whether the drawing has a layout's parts on it (not just the empty sheet). */
+export const drawn = (world) => world.window.raw.drawing.shapes.some((s) => s.kind === "polygon");
 
 /** Waits until `fn()` is true (ms at most). */
 export async function until(fn, ms = 30_000, what = "it") {

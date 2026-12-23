@@ -6,8 +6,8 @@ import { worldsOf, body } from "./nest-world.js";
 const loadNest = worldsOf(afterEach);
 const labels = async (world) => (await world.visibleLines()).map((l) => l.label);
 const sheetLayouts = (world) => world.features.filter((f) => f.type === "sheetLayout");
-const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::v8e4fb6c30ba01633b0fac869::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
-const OLDER_REF = SHEET_LAYOUT_REF.replace("8e4fb6c30ba01633b0fac869", "7f27235ec38971792cdf279d");
+const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::v250ce61dd52d8d20a03ae2b0::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
+const OLDER_REF = SHEET_LAYOUT_REF.replace("250ce61dd52d8d20a03ae2b0", "7f27235ec38971792cdf279d");
 
 test("the line: its title follows the picked part's thickness, in the person's units", async () => {
   let world = await loadNest({ units: "mm" });
@@ -62,20 +62,15 @@ test("several picked parts go in as Sheet layout's parts; 'All … thick' as a t
   assert.deepEqual(sheetLayouts(world)[0].params.items, [{ part: "hp1", copies: 1 }, { part: "hp2", copies: 1 }]);
   assert.equal(sheetLayouts(world)[0].params.pick, "PICK");
   // no parts listed: the window says why
-  assert.match(body(world), /Added Sheet layout, but it doesn't list any parts yet\. The Nest window explains why\./);
   assert.match(body(world), /^Sheet layout 1 has no parts yet\. Pick some, then press ↻\./);
   await world.clickLine("nest", { parts: "all" });
   assert.equal(sheetLayouts(world)[1].params.pick, "THICKNESS");
 });
 
-test("Custom… spacing asks for a length in a card", async () => {
+test("Custom… spacing: the length typed into the pill, at most 100 mm", async () => {
   const world = await loadNest({ exportText: "" });
   await world.select(["hf1"]);
-  await world.clickLine("nest", { spacing: "custom" });
-  assert.equal(world.features.length, 0);
-  await world.press("Nest: spacing", "nest", { spacing: 150 });
-  assert.match(world.notes.at(-1), /at most|must be/);
-  await world.press("Nest: spacing", "nest", { spacing: 4.2 });
+  await world.clickLine("nest", { spacing: "mm:4.2" });
   assert.equal(sheetLayouts(world)[0].params.distance, "4.2 mm");
 });
 
@@ -146,5 +141,6 @@ test("a Sheet layout built before its export can be read: it is waited for", asy
   world.api.vars.list = async () => (++reads < 3 ? [] : list());
   await world.select(["hf1"]);
   await world.clickLine("nest");
-  assert.match(body(world), /Added Sheet layout \(1000 × 600\)\. Press Apply in Nest once you like the layout\./);
+  assert.ok(reads >= 3);
+  assert.match(body(world), /^Laying out…|^All /);
 });

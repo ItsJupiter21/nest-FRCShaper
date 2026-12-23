@@ -1,7 +1,7 @@
 {
   "id": "frcshaper.nest",
   "name": "Nest",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "apiVersion": 1,
   "description": "Lays flat parts out on sheets in a Part Studio: a line on flat parts adds Sheet layout, and Shift+M opens Nest, which packs them with nest-pack and applies the layout.",
   "league": [
@@ -19,20 +19,20 @@
     "partStudio",
     "partStudioEdit",
     "exportData",
-    "download",
-    "clipboard"
+    "download"
   ],
   "settings": [
     {
       "id": "nest",
       "type": "switch",
-      "label": "Nest (Shift+M in a Part Studio)",
-      "default": true
+      "label": "Nest",
+      "default": true,
+      "note": "Shift+M in a Part Studio."
     },
     {
       "id": "sheet",
       "type": "pick",
-      "label": "Sheet: which sheet the line's Sheet pill starts on",
+      "label": "Sheet",
       "default": "1000x600",
       "options": [
         {
@@ -71,12 +71,13 @@
           "id": "own",
           "label": "Your own sheet (below)"
         }
-      ]
+      ],
+      "note": "The sheet Nest's line starts on. Its Sheet pill still offers the others."
     },
     {
       "id": "ownSheet",
       "type": "list",
-      "label": "Your own sheet (added to the Sheet pill)",
+      "label": "Your own sheet",
       "max": 1,
       "fields": [
         {
@@ -96,27 +97,37 @@
           "max": 10000
         }
       ],
-      "default": []
+      "default": [],
+      "note": "Width × height, offered beside the usual sheets. Remove it to take it away."
     },
     {
       "id": "margin",
       "type": "number",
-      "label": "Edge margin for new Sheet layouts (separate from the spacing)",
+      "label": "Edge margin",
       "unit": "mm",
       "min": 0,
       "max": 200,
-      "default": 10
+      "default": 10,
+      "note": "Kept clear along the sheet's edges, for new Sheet layouts. Apart from the spacing between parts."
     },
     {
       "id": "partsInHoles",
       "type": "switch",
-      "label": "Parts in holes (for exports that don't say it themselves)",
-      "default": true
+      "label": "Parts in holes",
+      "default": true,
+      "note": "Small parts in big parts' holes, for new Sheet layouts and ones without their own Parts in holes box."
+    },
+    {
+      "id": "line",
+      "type": "switch",
+      "label": "Nest on sheets",
+      "default": true,
+      "note": "The line a click on flat parts offers, in Part Studios where parts are laid out."
     },
     {
       "id": "featureLimit",
       "type": "pick",
-      "label": "Advanced, where Nest comes up: feature limit",
+      "label": "Feature limit",
       "default": "under10",
       "options": [
         {
@@ -135,26 +146,23 @@
           "id": "any",
           "label": "Any"
         }
-      ]
+      ],
+      "note": "The line comes up only in a Part Studio with fewer features than this. The origin and the planes don't count."
     },
     {
       "id": "noOriginCube",
       "type": "switch",
-      "label": "Advanced, where Nest comes up: not with an Origin Cube",
-      "default": true
-    },
-    {
-      "id": "line",
-      "type": "switch",
-      "label": "Features: the \"Nest on sheets\" line (needs Nest on)",
-      "default": true
+      "label": "Not with an Origin Cube",
+      "default": true,
+      "note": "Hide it in Part Studios that have an Origin Cube: those are usually for designing, not laying out."
     },
     {
       "id": "linkedRef",
       "type": "text",
-      "label": "Linked FeatureScript: your own Sheet layout (reference or toolbar name)",
+      "label": "Your own Sheet layout",
       "default": "",
-      "max": 300
+      "max": 300,
+      "note": "A linked FeatureScript used in place of Nest's: its reference, or its name on your toolbar."
     }
   ],
   "keys": [

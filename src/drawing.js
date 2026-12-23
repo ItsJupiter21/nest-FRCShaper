@@ -1,8 +1,21 @@
 // The layout as shapes for a frcshaper drawing. Runs in the check worker (check-worker.js). No frcshaper calls, so it runs in
 // Node as it is.
 
-const COLOURS = ["#f4a259", "#5b8e7d", "#8cb369", "#bc4b51", "#6a8eae", "#c39bd3"];
-const GAP = 0.08; // between sheets, as a share of the sheet's height
+import { TITLE } from "../node_modules/nest-pack/src/draw.js";
+import { isTall, placedTurned, turnData } from "../node_modules/nest-pack/src/turn.js";
+import { zoneLoops } from "../node_modules/nest-pack/src/zones.js";
+
+/** The parts' fills, by part, see-through: the theme's accent, blue, green, yellow, purple, teal. */
+const COLOURS = [
+  { fill: "accent", fillOpacity: 0.35 },
+  { fill: "#60a5fa", fillOpacity: 0.35 },
+  { fill: "#4ade80", fillOpacity: 0.32 },
+  { fill: "#fbbf24", fillOpacity: 0.32 },
+  { fill: "#c084fc", fillOpacity: 0.32 },
+  { fill: "#2dd4bf", fillOpacity: 0.32 },
+];
+/** How far a text's middle, where a drawing puts it, is above its baseline (a share of its size). */
+const MIDDLE = 0.375;
 
 /** mm: how far a drawn outline may be from the part's, unless that takes too many points. */
 const TOLERANCE = 0.1;
@@ -104,43 +117,44 @@ function outlinesOf(placed, max) {
 }
 
 /**
- * The best layout as shapes for a frcshaper drawing (y up, mm): every sheet one above the other, sheet 1 at the top, its
- * edge margin dashed, parts coloured by part. A sheet taller than wide is drawn lying: a quarter turn clockwise, its bottom
- * edge on the left (as nest-pack's svg() with `lying`). `placed`: checkLayout's.
+ * The best layout as shapes for a frcshaper drawing (y up, mm), as nest-pack's svg() with `lying` draws it: a page per sheet with its
+ * name, edge margin and no-go zones, the parts coloured by part with their ids on them. A sheet taller than wide is drawn lying: a
+ * quarter turn clockwise, its bottom edge on the left. `placed`: checkLayout's.
  */
 export function drawingOf(data, placed, sheets, maxPoints = MAX_POINTS) {
+  if (isTall(data)) return drawingOf(turnData(data), placedTurned(placed, data), sheets, maxPoints);
   const { width: W, height: H, margin: M } = data.settings.sheet;
-  const lying = H > W;
-  const dw = lying ? H : W, dh = lying ? W : H;
-  const turn = lying ? (x, y) => [y, W - x] : (x, y) => [x, y];
+  const count = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
   const shapes = [];
-  const pitch = dh * (1 + GAP);
-  const at = (s) => -s * pitch; // sheet s's bottom edge
-  const flat = (pts, s) => {
-    const out = [];
-    for (let i = 0; i < pts.length; i += 2) {
-      const [x, y] = turn(pts[i], pts[i + 1]);
-      out.push(round(x), round(y + at(s)));
-    }
-    return out;
-  };
-  const kinds = new Map(data.parts.map((p, i) => [p.id, { colour: COLOURS[i % COLOURS.length], copies: p.copies }]));
-  for (let s = 0; s < sheets; s++) {
-    shapes.push({ kind: "rect", x: 0, y: at(s), w: dw, h: dh, stroke: "border", fill: "panel" });
-    if (M > 0) shapes.push({ kind: "rect", x: M, y: at(s) + M, w: dw - 2 * M, h: dh - 2 * M, stroke: "dim", dashed: true });
-    shapes.push({ kind: "text", x: 0, y: at(s) + dh + dh * GAP * 0.25, text: `Sheet ${s + 1}`, size: Math.max(dh * GAP * 0.5, 1) });
+  const flat = (pts) => pts.map(round);
+  const inUnits = { scale: true };
+  for (let page = 0; page < count; page++) {
+    shapes.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
+    shapes.push({ kind: "rect", x: 0, y: 0, w: W, h: H, fill: "subtle", stroke: "border", width: 2, ...inUnits, page });
+    shapes.push({ kind: "rect", x: M, y: M, w: Math.max(0, W - 2 * M), h: Math.max(0, H - 2 * M), stroke: "line", dashed: 6, ...inUnits, page });
+    const [zone, ...more] = zoneLoops(data, page).map((loop) => flat(loop.flatMap((p) => [p.x, p.y])));
+    if (zone) shapes.push({ kind: "polygon", points: zone, holes: more, fill: "text", fillOpacity: 0.15, label: "No-go zone", page });
   }
+  const kinds = new Map(data.parts.map((p, i) => [p.id, i % COLOURS.length]));
   for (const { c, outline, holes } of outlinesOf(placed, maxPoints)) {
-    const { colour, copies } = kinds.get(c.id);
     shapes.push({
       kind: "polygon",
-      points: flat(outline, c.sheet),
-      holes: holes.map((h) => flat(h, c.sheet)),
-      fill: colour,
+      points: flat(outline),
+      holes: holes.map(flat),
+      ...COLOURS[kinds.get(c.id)],
       stroke: "text",
-      label: `Part ${c.id}${copies > 1 ? `, copy ${c.copy + 1}` : ""}`,
+      strokeOpacity: 0.6,
+      width: 1.2,
+      ...inUnits,
+      label: `${c.id}, copy ${c.copy}, ${round(c.angle)}°${c.flip ? ", turned over" : ""}`,
+      page: c.sheet,
     });
+    const { x0, x1, y0, y1 } = c.box;
+    const id = String(c.id);
+    const size = Math.min(24, (y1 - y0) * 0.3, ((x1 - x0) * 1.6) / Math.max(id.length, 1));
+    if (size >= 9)
+      shapes.push({ kind: "text", x: round((x0 + x1) / 2), y: round((y0 + y1) / 2 + size * (MIDDLE - 0.35)), text: id, size: round(size), page: c.sheet });
   }
-  return { shapes, view: [0, at(Math.max(sheets, 1) - 1), dw, (Math.max(sheets, 1) - 1) * pitch + dh] };
+  return { shapes, pages: Array.from({ length: count }, () => [-4, -4, W + 8, TITLE + H + 8]), zoom: false };
 }
 const round = (v) => Math.round(v * 100) / 100;

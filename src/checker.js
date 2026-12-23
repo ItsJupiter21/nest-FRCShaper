@@ -8,6 +8,7 @@ export function createChecker({ start, log }) {
   let job = null; // { data, onChecked } of the run now
   let busy = null; // { job, best } being checked
   let waiting = null; // the newest best to check after it
+  let closed = false; // nothing is checked while the window is closed
   let nextDxf = 1;
   const dxfs = new Map(); // id → { resolve, reject }
 
@@ -69,9 +70,10 @@ export function createChecker({ start, log }) {
     begin(data, onChecked) {
       job = { data, onChecked };
       waiting = null;
+      closed = false;
     },
     check(best) {
-      if (!job) return; // (closed)
+      if (!job || closed) return;
       waiting = best;
       next();
     },
@@ -91,9 +93,13 @@ export function createChecker({ start, log }) {
         }
       });
     },
-    /** Ends the worker (the window closed). A later begin() and check() start another. */
+    /**
+     * Ends the worker (the window closed). A later begin() and check() start another, and so does dxf(): the layout found before
+     * can still be downloaded when the window is opened again.
+     */
     close() {
-      job = busy = waiting = null;
+      busy = waiting = null;
+      closed = true;
       end("the window was closed");
     },
   };

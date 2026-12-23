@@ -13,7 +13,7 @@ test("arcs: a bulge of 1 is a half circle", () => {
   assert.ok(pts[3] < 0);
 });
 
-test("the drawing: sheets one above the other, a tall sheet lying, the margin dashed", () => {
+test("the drawing: a page a sheet, a tall sheet lying, the margin dashed, the parts named", () => {
   const text = readFileSync(new URL("./fixtures/sample-export.json", import.meta.url), "utf8");
   const layout = JSON.parse(readFileSync(new URL("./fixtures/sample-layout.json", import.meta.url), "utf8"));
   const { data } = parseExport(text);
@@ -27,7 +27,15 @@ test("the drawing: sheets one above the other, a tall sheet lying, the margin da
   const tall = { ...data, settings: { ...data.settings, sheet: { width: 600, height: 1000, margin: 10 } } };
   const t = drawingOf(tall, [], 2).shapes.filter((s) => s.kind === "rect" && !s.dashed);
   assert.deepEqual([t[0].w, t[0].h], [1000, 600]); // lying
-  assert.ok(t[1].y < t[0].y); // sheet 2 under sheet 1
+  assert.deepEqual(t.map((s) => s.page), [0, 1]);
+  assert.equal(d.pages.length, sheets);
+  assert.deepEqual(d.shapes.filter((s) => /^Sheet /.test(s.text ?? "")).map((s) => s.text), Array.from({ length: sheets }, (_, i) => `Sheet ${i + 1}`));
+  const ids = new Set(data.parts.map((p) => String(p.id)));
+  const names = d.shapes.filter((s) => s.kind === "text" && !/^Sheet /.test(s.text));
+  assert.ok(names.length > 0 && names.every((s) => ids.has(s.text) && s.size >= 9 && s.size <= 24));
+  // an empty sheet, before the first layout
+  const empty = drawingOf(data, [], 1);
+  assert.deepEqual([empty.pages.length, empty.shapes.length], [1, 3]);
 });
 
 /** How far `p` is from the closed polyline `pts`. */

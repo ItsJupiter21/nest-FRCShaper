@@ -147,6 +147,79 @@
     if (edge.weights) r.weights = edge.weights.slice().reverse();
     return r;
   }
+  function lineDist(pt, a, b) {
+    const d = sub(b, a), l = Math.hypot(d.x, d.y);
+    return l > 0 ? Math.abs(cross(d, sub(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
+  }
+  function direction(curve, u, k, s) {
+    const t = unit(curve.tangent(u, k));
+    if (t) return t;
+    const h = (s.u1 - s.u0) * 1e-6;
+    const a = curve.point(Math.max(s.u0, u - h), k), b = curve.point(Math.min(s.u1, u + h), k);
+    return unit(sub(b, a)) || { x: 1, y: 0 };
+  }
+  function flattenCurve(curve, tol, out) {
+    const turnMax = 0.5;
+    const step = (s, u0, u1, P0, T0, P1, T1, depth) => {
+      const um = (u0 + u1) / 2;
+      const Pm = curve.point(um, s.k), Tm = direction(curve, um, s.k, s);
+      const turn = Math.atan2(cross(T0, T1), T0.x * T1.x + T0.y * T1.y);
+      let ok = Math.abs(turn) <= turnMax && cross(T0, Tm) * cross(Tm, T1) >= -1e-12;
+      let corner = null;
+      if (ok) {
+        const c = cross(T0, T1);
+        if (Math.abs(c) > 1e-12) {
+          const t = cross(sub(P1, P0), T1) / c;
+          corner = { x: P0.x + t * T0.x, y: P0.y + t * T0.y };
+          const back = cross(sub(P1, P0), T0) / c;
+          if (t < -1e-12 || back > 1e-12) ok = false;
+          else if (lineDist(corner, P0, P1) > tol) ok = false;
+        } else if (lineDist(Pm, P0, P1) > tol) ok = false;
+      }
+      if (ok) {
+        const path = turn > 0 && corner ? [P0, corner, P1] : [P0, P1];
+        for (const f of [0.25, 0.5, 0.75]) {
+          const Q = f === 0.5 ? Pm : curve.point(u0 + (u1 - u0) * f, s.k);
+          for (let i = 0; i + 1 < path.length && ok; i++) {
+            const d = sub(path[i + 1], path[i]), l = Math.hypot(d.x, d.y);
+            if (l > 1e-12 && cross(d, sub(Q, path[i])) / l < -1e-9) ok = false;
+          }
+        }
+      }
+      if (!ok && depth < 40 && u1 - u0 > 1e-12 * (curve.b - curve.a)) {
+        step(s, u0, um, P0, T0, Pm, Tm, depth + 1);
+        step(s, um, u1, Pm, Tm, P1, T1, depth + 1);
+        return;
+      }
+      if (turn > 0 && corner) out.push(corner);
+      out.push(P1);
+    };
+    for (const s of curve.spans) {
+      const parts = 4;
+      let u0 = s.u0, P0 = curve.point(u0, s.k), T0 = direction(curve, u0, s.k, s);
+      for (let j = 1; j <= parts; j++) {
+        const u1 = s.u0 + (s.u1 - s.u0) * j / parts;
+        const P1 = curve.point(u1, s.k), T1 = direction(curve, u1, s.k, s);
+        step(s, u0, u1, P0, T0, P1, T1, 0);
+        [u0, P0, T0] = [u1, P1, T1];
+      }
+    }
+    out.pop();
+  }
+  function flattenPieces(pieces2, tol, keepArcs) {
+    const out = [];
+    for (const piece of pieces2) {
+      if (!piece.curve || keepArcs && piece.curve.kind === "arc") {
+        out.push({ x: piece.p.x, y: piece.p.y, b: piece.curve ? piece.curve.bulge : 0 });
+        continue;
+      }
+      const pts = [];
+      flattenCurve(piece.curve, tol, pts);
+      out.push({ x: piece.p.x, y: piece.p.y, b: 0 });
+      for (const pt of pts) out.push({ x: pt.x, y: pt.y, b: 0 });
+    }
+    return out;
+  }
   function partPieces(part) {
     let hit = cache.get(part);
     if (hit && hit.pieces) return hit.pieces;
@@ -162,6 +235,15 @@
     hit.pieces = pieces2;
     cache.set(part, hit);
     return pieces2;
+  }
+  function partLoops(part, kind = "dense") {
+    const pieces2 = partPieces(part);
+    const hit = cache.get(part);
+    if (!hit[kind]) {
+      const tol = typeof kind === "number" ? kind : kind === "coarse" ? COARSE : DENSE, keep = kind === "dense";
+      hit[kind] = { outline: flattenPieces(pieces2.outline, tol, keep), holes: pieces2.holes.map((h) => flattenPieces(h, tol, keep)) };
+    }
+    return hit[kind];
   }
   function zoneProblem(d) {
     const { keepOut, maxSheets, partsInHoles, commonLine, kerf } = d.settings;
@@ -241,21 +323,73 @@
     if (total > MAX_COPIES) return { error: `${total} parts is too many (at most ${MAX_COPIES}).` };
     return { data: d };
   }
-  var FORMAT, FORMAT_ZONES, MAX_COPIES, SPLINE_END_TOL, isNum, cache;
+  var FORMAT, FORMAT_ZONES, MAX_COPIES, SPLINE_END_TOL, COARSE, DENSE, isNum, cross, unit, sub, cache;
   var init_format = __esm({
     "node_modules/nest-pack/src/format.js"() {
       FORMAT = "nest-layout 3";
       FORMAT_ZONES = "nest-layout 4";
       MAX_COPIES = 1e3;
       SPLINE_END_TOL = 5e-3;
+      COARSE = 0.1;
+      DENSE = 1e-3;
       isNum = (v) => typeof v === "number" && Number.isFinite(v);
+      cross = (a, b) => a.x * b.y - a.y * b.x;
+      unit = (v) => {
+        const l = Math.hypot(v.x, v.y);
+        return l > 0 ? { x: v.x / l, y: v.y / l } : null;
+      };
+      sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
       cache = /* @__PURE__ */ new WeakMap();
     }
   });
 
   // node_modules/nest-pack/src/turn.js
+  function turnLoop(loop, W2) {
+    const out = [];
+    for (let i = 0; i < loop.length; i += 3) {
+      let edge = loop[i + 2];
+      if (edge && typeof edge === "object") {
+        const points = [];
+        for (let j = 0; j < edge.points.length; j += 2) points.push(...turnPoint(edge.points[j], edge.points[j + 1], W2));
+        edge = { ...edge, points };
+      }
+      out.push(...turnPoint(loop[i], loop[i + 1], W2), edge);
+    }
+    return out;
+  }
+  function turnData(data) {
+    if (!isTall(data)) return data;
+    if (turned.has(data)) return turned.get(data);
+    const { sheet, grain, keepOut } = data.settings;
+    const W2 = sheet.width;
+    const settings2 = {
+      ...data.settings,
+      sheet: { ...sheet, width: sheet.height, height: sheet.width },
+      ...grain ? { grain: grain === "width" ? "height" : "width" } : {},
+      ...keepOut ? { keepOut: keepOut.map((z) => ({ ...z, outline: turnLoop(z.outline, W2), ...z.holes ? { holes: z.holes.map((h) => turnLoop(h, W2)) } : {} })) } : {}
+    };
+    const parts = data.parts.map((p) => ({ ...p, ...p.angles ? { angles: p.angles.map((a) => norm(a - 90)) } : {} }));
+    const result2 = { ...data, settings: settings2, parts };
+    turned.set(data, result2);
+    return result2;
+  }
+  function placedTurned(placed, data) {
+    const W2 = data.settings.sheet.width;
+    const loop = (l) => l.map((q) => ({ ...q, x: q.y, y: W2 - q.x }));
+    return placed.map((p) => ({
+      ...p,
+      outline: loop(p.outline),
+      ...p.holes ? { holes: p.holes.map(loop) } : {},
+      box: { x0: p.box.y0, x1: p.box.y1, y0: W2 - p.box.x1, y1: W2 - p.box.x0 }
+    }));
+  }
+  var norm, isTall, turnPoint, turned;
   var init_turn = __esm({
     "node_modules/nest-pack/src/turn.js"() {
+      norm = (a) => (a % 360 + 360) % 360;
+      isTall = (data) => data.settings.sheet.height > data.settings.sheet.width;
+      turnPoint = (x, y, W2) => [y, W2 - x];
+      turned = /* @__PURE__ */ new WeakMap();
     }
   });
 
@@ -291,7 +425,7 @@
           }
           return d2;
         }
-        function S(a, b, c, e, d2, g) {
+        function S2(a, b, c, e, d2, g) {
           var h = b & 16383;
           for (b >>= 14; 0 <= --g; ) {
             var l = this[a] & 16383, k2 = this[a++] >> 14, n = b * l + k2 * h, l = h * l + ((n & 16383) << 14) + c[e] + d2;
@@ -376,7 +510,7 @@
         P = -1 != p.indexOf("msie 7") ? 1 : 0;
         p = -1 != p.indexOf("msie ") ? 1 : 0;
         d.biginteger_used = null;
-        "Microsoft Internet Explorer" == r ? (k.prototype.am = R, r = 30) : "Netscape" != r ? (k.prototype.am = Q, r = 26) : (k.prototype.am = S, r = 28);
+        "Microsoft Internet Explorer" == r ? (k.prototype.am = R, r = 30) : "Netscape" != r ? (k.prototype.am = Q, r = 26) : (k.prototype.am = S2, r = 28);
         k.prototype.DB = r;
         k.prototype.DM = (1 << r) - 1;
         k.prototype.DV = 1 << r;
@@ -3279,13 +3413,54 @@
   });
 
   // node_modules/nest-pack/src/zones.js
-  var ClipType, PolyType, PolyFillType, JoinType, EndType, NON_ZERO;
+  function zonesOn(data, sheet) {
+    return (data.settings.keepOut || []).filter((z) => z.sheet === void 0 || [z.sheet].flat().includes(sheet));
+  }
+  function sameFrom(data) {
+    return Math.max(0, ...(data.settings.keepOut || []).flatMap((z) => z.sheet === void 0 ? [] : [z.sheet].flat().map((s) => s + 1)));
+  }
+  function clip(type, subject, clips) {
+    const c = new ClipperLib.Clipper(), out = new ClipperLib.Paths();
+    c.AddPaths(subject, PolyType.ptSubject, true);
+    if (clips) c.AddPaths(clips, PolyType.ptClip, true);
+    c.Execute(type, out, NON_ZERO, NON_ZERO);
+    return out;
+  }
+  function region(data, sheet, by, box2) {
+    let all = [];
+    for (const z of zonesOn(data, sheet)) {
+      const loops = partLoops(z, "coarse");
+      const own = clip(ClipType.ctUnion, [loops.outline, ...loops.holes].map(toC));
+      const grown = new ClipperLib.Paths();
+      if (by > 0) {
+        const o = new ClipperLib.ClipperOffset(2, 0.25 * S);
+        o.AddPaths(own, JoinType.jtMiter, EndType.etClosedPolygon);
+        o.Execute(grown, by * S);
+      }
+      all = all.concat(by > 0 ? grown : own);
+    }
+    return all.length ? clip(ClipType.ctIntersection, clip(ClipType.ctUnion, all), [rect(...box2)]) : [];
+  }
+  function zoneLoops(data, sheet) {
+    if (!data.settings.keepOut?.length) return [];
+    const { width, height } = data.settings.sheet;
+    const at = Math.min(sheet, sameFrom(data));
+    if (!drawn.has(data.settings)) drawn.set(data.settings, /* @__PURE__ */ new Map());
+    const known = drawn.get(data.settings);
+    if (!known.has(at)) known.set(at, region(data, at, 0, [0, 0, width, height]).map((path) => path.map((p) => ({ x: p.X / S, y: p.Y / S }))));
+    return known.get(at);
+  }
+  var S, ClipType, PolyType, PolyFillType, JoinType, EndType, toC, rect, NON_ZERO, drawn;
   var init_zones = __esm({
     "node_modules/nest-pack/src/zones.js"() {
       init_clipper();
       init_format();
+      S = 1e5;
       ({ ClipType, PolyType, PolyFillType, JoinType, EndType } = ClipperLib);
+      toC = (pts) => pts.map((p) => ({ X: Math.round(p.x * S), Y: Math.round(p.y * S) }));
+      rect = (x0, y0, x1, y1) => toC([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
       NON_ZERO = PolyFillType.pftNonZero;
+      drawn = /* @__PURE__ */ new WeakMap();
     }
   });
 
@@ -3375,8 +3550,8 @@
           if (_almostEqual(p.x, A.x) && _almostEqual(p.y, A.y) || _almostEqual(p.x, B.x) && _almostEqual(p.y, B.y)) {
             return false;
           }
-          var cross = (p.y - A.y) * (B.x - A.x) - (p.x - A.x) * (B.y - A.y);
-          if (Math.abs(cross) > TOL) {
+          var cross2 = (p.y - A.y) * (B.x - A.x) - (p.x - A.x) * (B.y - A.y);
+          if (Math.abs(cross2) > TOL) {
             return false;
           }
           var dot = (p.x - A.x) * (B.x - A.x) + (p.y - A.y) * (B.y - A.y);
@@ -3814,7 +3989,7 @@
               return null;
             }
             normal = _normalizeVector(normal);
-            var direction = {
+            var direction2 = {
               x: -normal.y,
               y: normal.x
             };
@@ -3822,7 +3997,7 @@
             var max = null;
             var dotproduct = [];
             for (var i = 0; i < polygon.length; i++) {
-              var dot = polygon[i].x * direction.x + polygon[i].y * direction.y;
+              var dot = polygon[i].x * direction2.x + polygon[i].y * direction2.y;
               dotproduct.push(dot);
               if (min === null || dot < min) {
                 min = dot;
@@ -3869,8 +4044,8 @@
               x: right.x - minvertex.x,
               y: right.y - minvertex.y
             };
-            var dotleft = leftvector.x * direction.x + leftvector.y * direction.y;
-            var dotright = rightvector.x * direction.x + rightvector.y * direction.y;
+            var dotleft = leftvector.x * direction2.x + leftvector.y * direction2.y;
+            var dotright = rightvector.x * direction2.x + rightvector.y * direction2.y;
             var scandirection = -1;
             if (_almostEqual(dotleft, 0)) {
               scandirection = 1;
@@ -3991,23 +4166,23 @@
             }
             return -(pdotnorm - s1dotnorm + (s1dotnorm - s2dotnorm) * (s1dot - pdot) / (s1dot - s2dot));
           },
-          segmentDistance: function(A, B, E, F, direction) {
+          segmentDistance: function(A, B, E, F, direction2) {
             var normal = {
-              x: direction.y,
-              y: -direction.x
+              x: direction2.y,
+              y: -direction2.x
             };
             var reverse = {
-              x: -direction.x,
-              y: -direction.y
+              x: -direction2.x,
+              y: -direction2.y
             };
             var dotA = A.x * normal.x + A.y * normal.y;
             var dotB = B.x * normal.x + B.y * normal.y;
             var dotE = E.x * normal.x + E.y * normal.y;
             var dotF = F.x * normal.x + F.y * normal.y;
-            var crossA = A.x * direction.x + A.y * direction.y;
-            var crossB = B.x * direction.x + B.y * direction.y;
-            var crossE = E.x * direction.x + E.y * direction.y;
-            var crossF = F.x * direction.x + F.y * direction.y;
+            var crossA = A.x * direction2.x + A.y * direction2.y;
+            var crossB = B.x * direction2.x + B.y * direction2.y;
+            var crossE = E.x * direction2.x + E.y * direction2.y;
+            var crossF = F.x * direction2.x + F.y * direction2.y;
             var crossABmin = Math.min(crossA, crossB);
             var crossABmax = Math.max(crossA, crossB);
             var crossEFmax = Math.max(crossE, crossF);
@@ -4044,7 +4219,7 @@
               EFnorm.x /= EFnormlength;
               EFnorm.y /= EFnormlength;
               if (Math.abs(ABnorm.y * EFnorm.x - ABnorm.x * EFnorm.y) < TOL && ABnorm.y * EFnorm.y + ABnorm.x * EFnorm.x < 0) {
-                var normdot = ABnorm.y * direction.y + ABnorm.x * direction.x;
+                var normdot = ABnorm.y * direction2.y + ABnorm.x * direction2.x;
                 if (_almostEqual(normdot, 0, TOL)) {
                   return null;
                 }
@@ -4088,9 +4263,9 @@
               }
             }
             if (dotE > ABmin && dotE < ABmax) {
-              var d = this.pointDistance(E, A, B, direction);
+              var d = this.pointDistance(E, A, B, direction2);
               if (d !== null && _almostEqual(d, 0)) {
-                var dF = this.pointDistance(F, A, B, direction, true);
+                var dF = this.pointDistance(F, A, B, direction2, true);
                 if (dF < 0 || _almostEqual(dF * overlap, 0)) {
                   d = null;
                 }
@@ -4100,9 +4275,9 @@
               }
             }
             if (dotF > ABmin && dotF < ABmax) {
-              var d = this.pointDistance(F, A, B, direction);
+              var d = this.pointDistance(F, A, B, direction2);
               if (d !== null && _almostEqual(d, 0)) {
-                var dE = this.pointDistance(E, A, B, direction, true);
+                var dE = this.pointDistance(E, A, B, direction2, true);
                 if (dE < 0 || _almostEqual(dE * overlap, 0)) {
                   d = null;
                 }
@@ -4116,7 +4291,7 @@
             }
             return Math.min.apply(Math, distances);
           },
-          polygonSlideDistance: function(A, B, direction, ignoreNegative) {
+          polygonSlideDistance: function(A, B, direction2, ignoreNegative) {
             var A1, A2, B1, B2, Aoffsetx, Aoffsety, Boffsetx, Boffsety;
             Aoffsetx = A.offsetx || 0;
             Aoffsety = A.offsety || 0;
@@ -4134,7 +4309,7 @@
             var edgeB = B;
             var distance = null;
             var p, s1, s2, d;
-            var dir = _normalizeVector(direction);
+            var dir = _normalizeVector(direction2);
             var normal = {
               x: dir.y,
               y: -dir.x
@@ -4164,7 +4339,7 @@
             return distance;
           },
           // project each point of B onto A in the given direction, and return the 
-          polygonProjectionDistance: function(A, B, direction) {
+          polygonProjectionDistance: function(A, B, direction2) {
             var Boffsetx = B.offsetx || 0;
             var Boffsety = B.offsety || 0;
             var Aoffsetx = A.offsetx || 0;
@@ -4188,10 +4363,10 @@
                 p = { x: edgeB[i].x + Boffsetx, y: edgeB[i].y + Boffsety };
                 s1 = { x: edgeA[j].x + Aoffsetx, y: edgeA[j].y + Aoffsety };
                 s2 = { x: edgeA[j + 1].x + Aoffsetx, y: edgeA[j + 1].y + Aoffsety };
-                if (Math.abs((s2.y - s1.y) * direction.x - (s2.x - s1.x) * direction.y) < TOL) {
+                if (Math.abs((s2.y - s1.y) * direction2.x - (s2.x - s1.x) * direction2.y) < TOL) {
                   continue;
                 }
-                d = this.pointDistance(p, s1, s2, direction);
+                d = this.pointDistance(p, s1, s2, direction2);
                 if (d !== null && (minprojection === null || d < minprojection)) {
                   minprojection = d;
                   minp = p;
@@ -4984,6 +5159,7 @@
   // node_modules/nest-pack/src/draw.js
   init_zones();
   init_turn();
+  var TITLE = 34;
 
   // node_modules/nest-pack/src/frame.js
   init_clipper();
@@ -5121,7 +5297,7 @@
     for (const p of picks) if (!isFlat(p.outline)) return { ok: false, why: `${p.name || "This part"} isn't flat` };
     const t = picks[0].outline.thickness;
     if (picks.some((p) => Math.abs(p.outline.thickness - t) > SAME_THICKNESS)) return { ok: false, why: "the parts aren't all the same thickness" };
-    return { ok: true, thickness: t, parts: picks.map((p) => p.part), label: picks.length === 1 ? `Nest every ${length(t, units2)} part on sheets` : "Nest on sheets" };
+    return { ok: true, thickness: t, parts: picks.map((p) => p.part), label: picks.length === 1 ? `Nest every ${length(t, units2, 3)} part on sheets` : "Nest on sheets" };
   }
   var trim = (n, places) => String(Number(n.toFixed(places)));
   function length(mm, units2, places = units2 === "in" ? 3 : 2) {
@@ -5162,12 +5338,12 @@
   var MAX_CUSTOM_SPACING = 100;
   function spacingOptions(units2) {
     const opts = units2 === "in" ? SPACING_IN.map(([n, d]) => ({ id: `in:${n}/${d}`, label: `${n}/${d}"` })) : SPACING_MM.map((n) => ({ id: `mm:${n}`, label: `${n} mm` }));
-    return [...opts, { id: "custom", label: "Custom\u2026" }];
+    return [...opts, { id: "custom", label: "Custom\u2026", typed: true }];
   }
   var defaultSpacing = (units2) => units2 === "in" ? "in:3/8" : "mm:10";
   function spacingOf(id) {
     let m = /^mm:([\d.]+)$/.exec(id ?? "");
-    if (m) return { mm: Number(m[1]), expr: `${m[1]} mm` };
+    if (m && Number(m[1]) <= MAX_CUSTOM_SPACING) return { mm: Number(m[1]), expr: `${m[1]} mm` };
     m = /^in:(\d+)\/(\d+)$/.exec(id ?? "");
     if (m) return { mm: Number(m[1]) * 254 / (Number(m[2]) * 10), expr: `(${m[1]}/${m[2]}) in` };
     return null;
@@ -5181,7 +5357,7 @@
         label: "Parts",
         options: [
           { id: "these", label: `These ${picks} parts` },
-          { id: "all", label: `All ${length(thickness, units2)} thick` }
+          { id: "all", label: `All ${length(thickness, units2, 3)} thick` }
         ],
         default: "these"
       });
@@ -5191,7 +5367,7 @@
       options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units2) })),
       default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id
     });
-    pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units2), default: defaultSpacing(units2) });
+    pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
     return pills;
   }
   function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin }) {
@@ -5229,13 +5405,13 @@
   var totalCopies = (data) => (data?.parts ?? []).reduce((n, p) => n + (Number(p.copies) || 0), 0);
   function headline({ placedCount, total, sheets, ended }) {
     if (placedCount === void 0) return ended ? "No layout" : "Laying out\u2026";
-    const s = `${sheets} ${sheets === 1 ? "sheet" : "sheets"}`;
-    return placedCount >= total ? `All ${total} ${total === 1 ? "part" : "parts"} on ${s}` : `${placedCount} of ${total} parts on ${s}`;
+    const s = `${count(sheets)} ${sheets === 1 ? "sheet" : "sheets"}`;
+    return placedCount >= total ? `All ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}` : `${count(placedCount)} of ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}`;
   }
   function statusLine({ use, sheets, tries, ms, units: units2 }) {
     const parts = [];
     if (use) parts.push(`${Math.round(use.efficiency * 100)}% packed, ${length(use.free, units2, units2 === "in" ? 1 : 0)} free ${sheets === 1 ? "on the sheet" : "on the last sheet"}.`);
-    parts.push(`${count(tries)} ${tries === 1 ? "try" : "tries"} in ${Math.round(ms / 1e3)} s.`);
+    parts.push(`${count(tries)} ${tries === 1 ? "try" : "tries"} in ${Math.floor(ms / 1e3)} s.`);
     return parts.join(" ");
   }
   var ENDED = {
@@ -5247,29 +5423,9 @@
   };
   function missingLines(missing, tooBig = []) {
     const big = new Set(tooBig.map(String));
-    return missing.map(({ id, count: n }) => `Part ${id}${n > 1 ? ` (${n} copies)` : ""} ${big.has(String(id)) ? "is too big for the sheet." : "didn't fit."}`);
+    return missing.map(({ id, count: n }) => `Part ${id} (${count(n)} ${n === 1 ? "copy" : "copies"}) ${big.has(String(id)) ? "is too big for the sheet." : "didn't fit."}`);
   }
-  var dxfName = (feature, sheets) => `${feature.replace(/[\\/:*?"<>|]/g, "-")} - ${sheets} ${sheets === 1 ? "sheet" : "sheets"}.dxf`;
-  function fitBody(lines, max = 1e5) {
-    const out = [];
-    let size = 0;
-    for (const [i, l] of lines.entries()) {
-      if (size + l.length + 1 > max - 40) {
-        out.push(`\u2026 and ${lines.length - i} more lines.`);
-        break;
-      }
-      out.push(l);
-      size += l.length + 1;
-    }
-    return out.join("\n");
-  }
-  var DEBUG_SHOWN = 2e4;
-  function debugText(text, copyButton) {
-    if (text.length <= DEBUG_SHOWN) return text;
-    return `Only the first ${count(DEBUG_SHOWN)} of ${count(text.length)} characters are shown. ${copyButton} copies all of them.
-
-${text.slice(0, DEBUG_SHOWN)}\u2026`;
-  }
+  var dxfName = (feature, sheets) => `${feature.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Sheet layout"} - ${sheets} ${sheets === 1 ? "sheet" : "sheets"}.dxf`;
 
   // src/checker.js
   function createChecker({ start, log }) {
@@ -5278,6 +5434,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
     let job = null;
     let busy2 = null;
     let waiting = null;
+    let closed = false;
     let nextDxf = 1;
     const dxfs = /* @__PURE__ */ new Map();
     function post(message) {
@@ -5331,9 +5488,10 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       begin(data, onChecked) {
         job = { data, onChecked };
         waiting = null;
+        closed = false;
       },
       check(best) {
-        if (!job) return;
+        if (!job || closed) return;
         waiting = best;
         next();
       },
@@ -5353,9 +5511,13 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           }
         });
       },
-      /** Ends the worker (the window closed). A later begin() and check() start another. */
+      /**
+       * Ends the worker (the window closed). A later begin() and check() start another, and so does dxf(): the layout found before
+       * can still be downloaded when the window is opened again.
+       */
       close() {
-        job = busy2 = waiting = null;
+        busy2 = waiting = null;
+        closed = true;
         end("the window was closed");
       }
     };
@@ -5477,6 +5639,137 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       }
     };
   }
+
+  // src/drawing.js
+  init_turn();
+  init_zones();
+  var COLOURS = [
+    { fill: "accent", fillOpacity: 0.35 },
+    { fill: "#60a5fa", fillOpacity: 0.35 },
+    { fill: "#4ade80", fillOpacity: 0.32 },
+    { fill: "#fbbf24", fillOpacity: 0.32 },
+    { fill: "#c084fc", fillOpacity: 0.32 },
+    { fill: "#2dd4bf", fillOpacity: 0.32 }
+  ];
+  var MIDDLE = 0.375;
+  var TOLERANCE = 0.1;
+  var MAX_POINTS = 15e4;
+  function loopPoints(loop, tol = TOLERANCE) {
+    const pts = [];
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i], z = loop[(i + 1) % loop.length];
+      pts.push(a.x, a.y);
+      const b = a.b || 0;
+      if (!b) continue;
+      const theta = 4 * Math.atan(b);
+      const chord = Math.hypot(z.x - a.x, z.y - a.y);
+      if (chord < 1e-9) continue;
+      const r = Math.abs(chord / (2 * Math.sin(theta / 2)));
+      const steps = Math.min(64, Math.max(2, Math.ceil(Math.abs(theta) / (2 * Math.acos(Math.max(-1, 1 - tol / r))))));
+      const mx = (a.x + z.x) / 2, my = (a.y + z.y) / 2;
+      const d = chord / 2 / Math.tan(theta / 2);
+      const nx = -(z.y - a.y) / chord, ny = (z.x - a.x) / chord;
+      const cx = mx + nx * d, cy = my + ny * d;
+      const start = Math.atan2(a.y - cy, a.x - cx);
+      for (let k = 1; k < steps; k++) {
+        const t = start + theta * k / steps;
+        pts.push(cx + r * Math.cos(t), cy + r * Math.sin(t));
+      }
+    }
+    return pts;
+  }
+  function simplify(pts, tol) {
+    const n = pts.length / 2;
+    if (n <= 4) return pts;
+    const x = (i) => pts[2 * (i % n)], y = (i) => pts[2 * (i % n) + 1];
+    let far = 0, most = -1;
+    for (let i = 1; i < n; i++) {
+      const d = (x(i) - x(0)) ** 2 + (y(i) - y(0)) ** 2;
+      if (d > most) [far, most] = [i, d];
+    }
+    const keep = new Uint8Array(n);
+    keep[0] = keep[far] = 1;
+    let off = -1, offMost = 0;
+    const spans = [[0, far], [far, n]];
+    while (spans.length) {
+      const [a, b] = spans.pop();
+      const dx = x(b) - x(a), dy = y(b) - y(a), len = dx * dx + dy * dy;
+      let at = -1, worst = 0;
+      for (let i = a + 1; i < b; i++) {
+        const t = len ? Math.max(0, Math.min(1, ((x(i) - x(a)) * dx + (y(i) - y(a)) * dy) / len)) : 0;
+        const d = Math.hypot(x(i) - x(a) - t * dx, y(i) - y(a) - t * dy);
+        if (d > worst) [at, worst] = [i, d];
+      }
+      if (worst > offMost) [off, offMost] = [at, worst];
+      if (worst <= tol) continue;
+      keep[at] = 1;
+      spans.push([a, at], [at, b]);
+    }
+    if (off >= 0) keep[off] = 1;
+    const out = [];
+    for (let i = 0; i < n; i++) if (keep[i]) out.push(x(i), y(i));
+    return out;
+  }
+  var sizeOf = (pts) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) {
+      x0 = Math.min(x0, pts[i]);
+      x1 = Math.max(x1, pts[i]);
+      y0 = Math.min(y0, pts[i + 1]);
+      y1 = Math.max(y1, pts[i + 1]);
+    }
+    return Math.max(x1 - x0, y1 - y0);
+  };
+  function outlinesOf(placed, max) {
+    const fine = placed.map((c) => ({ c, outline: loopPoints(c.outline), holes: (c.holes ?? []).map((h) => loopPoints(h)) }));
+    for (let tol = TOLERANCE; ; tol *= 2) {
+      let points = 0;
+      const count2 = (pts) => (points += pts.length / 2, pts);
+      const parts = fine.map(({ c, outline, holes }) => ({
+        c,
+        outline: count2(simplify(outline, tol)),
+        holes: holes.filter((h) => tol === TOLERANCE || sizeOf(h) > 4 * tol).map((h) => count2(simplify(h, tol)))
+      }));
+      if (points <= max || tol > 1e3) return parts;
+    }
+  }
+  function drawingOf(data, placed, sheets, maxPoints = MAX_POINTS) {
+    if (isTall(data)) return drawingOf(turnData(data), placedTurned(placed, data), sheets, maxPoints);
+    const { width: W2, height: H, margin: M } = data.settings.sheet;
+    const count2 = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
+    const shapes = [];
+    const flat = (pts) => pts.map(round);
+    const inUnits = { scale: true };
+    for (let page = 0; page < count2; page++) {
+      shapes.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
+      shapes.push({ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, ...inUnits, page });
+      shapes.push({ kind: "rect", x: M, y: M, w: Math.max(0, W2 - 2 * M), h: Math.max(0, H - 2 * M), stroke: "line", dashed: 6, ...inUnits, page });
+      const [zone, ...more] = zoneLoops(data, page).map((loop) => flat(loop.flatMap((p) => [p.x, p.y])));
+      if (zone) shapes.push({ kind: "polygon", points: zone, holes: more, fill: "text", fillOpacity: 0.15, label: "No-go zone", page });
+    }
+    const kinds = new Map(data.parts.map((p, i) => [p.id, i % COLOURS.length]));
+    for (const { c, outline, holes } of outlinesOf(placed, maxPoints)) {
+      shapes.push({
+        kind: "polygon",
+        points: flat(outline),
+        holes: holes.map(flat),
+        ...COLOURS[kinds.get(c.id)],
+        stroke: "text",
+        strokeOpacity: 0.6,
+        width: 1.2,
+        ...inUnits,
+        label: `${c.id}, copy ${c.copy}, ${round(c.angle)}\xB0${c.flip ? ", turned over" : ""}`,
+        page: c.sheet
+      });
+      const { x0, x1, y0, y1 } = c.box;
+      const id = String(c.id);
+      const size = Math.min(24, (y1 - y0) * 0.3, (x1 - x0) * 1.6 / Math.max(id.length, 1));
+      if (size >= 9)
+        shapes.push({ kind: "text", x: round((x0 + x1) / 2), y: round((y0 + y1) / 2 + size * (MIDDLE - 0.35)), text: id, size: round(size), page: c.sheet });
+    }
+    return { shapes, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE + H + 8]), zoom: false };
+  }
+  var round = (v) => Math.round(v * 100) / 100;
 
   // src/engine-bytes.js
   init_wasm();
@@ -9273,7 +9566,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               return null;
             }
             normal = _normalizeVector(normal);
-            var direction2 = {
+            var direction22 = {
               x: -normal.y,
               y: normal.x
             };
@@ -9281,7 +9574,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             var max = null;
             var dotproduct = [];
             for (var i = 0; i < polygon.length; i++) {
-              var dot2 = polygon[i].x * direction2.x + polygon[i].y * direction2.y;
+              var dot2 = polygon[i].x * direction22.x + polygon[i].y * direction22.y;
               dotproduct.push(dot2);
               if (min === null || dot2 < min) {
                 min = dot2;
@@ -9328,8 +9621,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               x: right.x - minvertex.x,
               y: right.y - minvertex.y
             };
-            var dotleft = leftvector.x * direction2.x + leftvector.y * direction2.y;
-            var dotright = rightvector.x * direction2.x + rightvector.y * direction2.y;
+            var dotleft = leftvector.x * direction22.x + leftvector.y * direction22.y;
+            var dotright = rightvector.x * direction22.x + rightvector.y * direction22.y;
             var scandirection = -1;
             if (_almostEqual(dotleft, 0)) {
               scandirection = 1;
@@ -9450,23 +9743,23 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             }
             return -(pdotnorm - s1dotnorm + (s1dotnorm - s2dotnorm) * (s1dot - pdot) / (s1dot - s2dot));
           },
-          segmentDistance: function(A, B, E, F, direction2) {
+          segmentDistance: function(A, B, E, F, direction22) {
             var normal = {
-              x: direction2.y,
-              y: -direction2.x
+              x: direction22.y,
+              y: -direction22.x
             };
             var reverse = {
-              x: -direction2.x,
-              y: -direction2.y
+              x: -direction22.x,
+              y: -direction22.y
             };
             var dotA = A.x * normal.x + A.y * normal.y;
             var dotB = B.x * normal.x + B.y * normal.y;
             var dotE = E.x * normal.x + E.y * normal.y;
             var dotF = F.x * normal.x + F.y * normal.y;
-            var crossA = A.x * direction2.x + A.y * direction2.y;
-            var crossB = B.x * direction2.x + B.y * direction2.y;
-            var crossE = E.x * direction2.x + E.y * direction2.y;
-            var crossF = F.x * direction2.x + F.y * direction2.y;
+            var crossA = A.x * direction22.x + A.y * direction22.y;
+            var crossB = B.x * direction22.x + B.y * direction22.y;
+            var crossE = E.x * direction22.x + E.y * direction22.y;
+            var crossF = F.x * direction22.x + F.y * direction22.y;
             var crossABmin = Math.min(crossA, crossB);
             var crossABmax = Math.max(crossA, crossB);
             var crossEFmax = Math.max(crossE, crossF);
@@ -9503,7 +9796,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               EFnorm.x /= EFnormlength;
               EFnorm.y /= EFnormlength;
               if (Math.abs(ABnorm.y * EFnorm.x - ABnorm.x * EFnorm.y) < TOL2 && ABnorm.y * EFnorm.y + ABnorm.x * EFnorm.x < 0) {
-                var normdot = ABnorm.y * direction2.y + ABnorm.x * direction2.x;
+                var normdot = ABnorm.y * direction22.y + ABnorm.x * direction22.x;
                 if (_almostEqual(normdot, 0, TOL2)) {
                   return null;
                 }
@@ -9547,9 +9840,9 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               }
             }
             if (dotE > ABmin && dotE < ABmax) {
-              var d = this.pointDistance(E, A, B, direction2);
+              var d = this.pointDistance(E, A, B, direction22);
               if (d !== null && _almostEqual(d, 0)) {
-                var dF = this.pointDistance(F, A, B, direction2, true);
+                var dF = this.pointDistance(F, A, B, direction22, true);
                 if (dF < 0 || _almostEqual(dF * overlap2, 0)) {
                   d = null;
                 }
@@ -9559,9 +9852,9 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               }
             }
             if (dotF > ABmin && dotF < ABmax) {
-              var d = this.pointDistance(F, A, B, direction2);
+              var d = this.pointDistance(F, A, B, direction22);
               if (d !== null && _almostEqual(d, 0)) {
-                var dE = this.pointDistance(E, A, B, direction2, true);
+                var dE = this.pointDistance(E, A, B, direction22, true);
                 if (dE < 0 || _almostEqual(dE * overlap2, 0)) {
                   d = null;
                 }
@@ -9575,7 +9868,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             }
             return Math.min.apply(Math, distances);
           },
-          polygonSlideDistance: function(A, B, direction2, ignoreNegative) {
+          polygonSlideDistance: function(A, B, direction22, ignoreNegative) {
             var A1, A2, B1, B2, Aoffsetx, Aoffsety, Boffsetx, Boffsety;
             Aoffsetx = A.offsetx || 0;
             Aoffsety = A.offsety || 0;
@@ -9593,7 +9886,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             var edgeB = B;
             var distance = null;
             var p, s1, s2, d;
-            var dir = _normalizeVector(direction2);
+            var dir = _normalizeVector(direction22);
             var normal = {
               x: dir.y,
               y: -dir.x
@@ -9623,7 +9916,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             return distance;
           },
           // project each point of B onto A in the given direction, and return the 
-          polygonProjectionDistance: function(A, B, direction2) {
+          polygonProjectionDistance: function(A, B, direction22) {
             var Boffsetx = B.offsetx || 0;
             var Boffsety = B.offsety || 0;
             var Aoffsetx = A.offsetx || 0;
@@ -9647,10 +9940,10 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                 p = { x: edgeB[i].x + Boffsetx, y: edgeB[i].y + Boffsety };
                 s1 = { x: edgeA[j].x + Aoffsetx, y: edgeA[j].y + Aoffsety };
                 s2 = { x: edgeA[j + 1].x + Aoffsetx, y: edgeA[j + 1].y + Aoffsety };
-                if (Math.abs((s2.y - s1.y) * direction2.x - (s2.x - s1.x) * direction2.y) < TOL2) {
+                if (Math.abs((s2.y - s1.y) * direction22.x - (s2.x - s1.x) * direction22.y) < TOL2) {
                   continue;
                 }
-                d = this.pointDistance(p, s1, s2, direction2);
+                d = this.pointDistance(p, s1, s2, direction22);
                 if (d !== null && (minprojection === null || d < minprojection)) {
                   minprojection = d;
                   minp = p;
@@ -10174,7 +10467,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       var SIMPLE = 0.02;
       var toClipper = (points) => points.map((p) => ({ X: Math.round(p.x * SCALE2), Y: Math.round(p.y * SCALE2) }));
       var fromClipper = (path) => path.map((p) => ({ x: p.X / SCALE2, y: p.Y / SCALE2 }));
-      function simplify(points, tol) {
+      function simplify2(points, tol) {
         const loop = points.concat([points[0]]);
         const keep = /* @__PURE__ */ new Set([0, loop.length - 1]);
         const split = (from, to) => {
@@ -10208,7 +10501,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       function grow2(points, by) {
         let more = 0;
         if (points.length > 60) {
-          const fewer = simplify(points, SIMPLE);
+          const fewer = simplify2(points, SIMPLE);
           if (fewer.length < points.length) {
             points = fewer;
             more = SIMPLE;
@@ -10227,7 +10520,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return poly;
       }
       function holding(points, tol) {
-        const fewer = simplify(points, tol);
+        const fewer = simplify2(points, tol);
         if (fewer.length >= points.length) return points;
         const offset2 = new ClipperLib2.ClipperOffset(2, 0.25 * SCALE2);
         offset2.AddPath(toClipper(fewer), ClipperLib2.JoinType.jtMiter, ClipperLib2.EndType.etClosedPolygon);
@@ -10493,7 +10786,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       var COARSE2 = 0.1;
       var DENSE2 = 1e-3;
       var isNum2 = (v) => typeof v === "number" && Number.isFinite(v);
-      var norm = (a) => (a % 360 + 360) % 360;
+      var norm2 = (a) => (a % 360 + 360) % 360;
       function makeSpline2(e) {
         const p = e.degree, U = e.knots, n = e.points.length / 2;
         const w = e.weights || null;
@@ -10632,48 +10925,48 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         if (edge.weights) r.weights = edge.weights.slice().reverse();
         return r;
       }
-      var cross = (a, b) => a.x * b.y - a.y * b.x;
-      var unit = (v) => {
+      var cross2 = (a, b) => a.x * b.y - a.y * b.x;
+      var unit2 = (v) => {
         const l = Math.hypot(v.x, v.y);
         return l > 0 ? { x: v.x / l, y: v.y / l } : null;
       };
-      var sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
-      function lineDist(pt, a, b) {
-        const d = sub(b, a), l = Math.hypot(d.x, d.y);
-        return l > 0 ? Math.abs(cross(d, sub(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
+      var sub2 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+      function lineDist2(pt, a, b) {
+        const d = sub2(b, a), l = Math.hypot(d.x, d.y);
+        return l > 0 ? Math.abs(cross2(d, sub2(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
       }
-      function direction(curve, u, k, s) {
-        const t = unit(curve.tangent(u, k));
+      function direction2(curve, u, k, s) {
+        const t = unit2(curve.tangent(u, k));
         if (t) return t;
         const h = (s.u1 - s.u0) * 1e-6;
         const a = curve.point(Math.max(s.u0, u - h), k), b = curve.point(Math.min(s.u1, u + h), k);
-        return unit(sub(b, a)) || { x: 1, y: 0 };
+        return unit2(sub2(b, a)) || { x: 1, y: 0 };
       }
-      function flattenCurve(curve, tol, out) {
+      function flattenCurve2(curve, tol, out) {
         const turnMax = 0.5;
         const step = (s, u0, u1, P0, T0, P1, T1, depth) => {
           const um = (u0 + u1) / 2;
-          const Pm = curve.point(um, s.k), Tm = direction(curve, um, s.k, s);
-          const turn = Math.atan2(cross(T0, T1), T0.x * T1.x + T0.y * T1.y);
-          let ok = Math.abs(turn) <= turnMax && cross(T0, Tm) * cross(Tm, T1) >= -1e-12;
+          const Pm = curve.point(um, s.k), Tm = direction2(curve, um, s.k, s);
+          const turn = Math.atan2(cross2(T0, T1), T0.x * T1.x + T0.y * T1.y);
+          let ok = Math.abs(turn) <= turnMax && cross2(T0, Tm) * cross2(Tm, T1) >= -1e-12;
           let corner = null;
           if (ok) {
-            const c = cross(T0, T1);
+            const c = cross2(T0, T1);
             if (Math.abs(c) > 1e-12) {
-              const t = cross(sub(P1, P0), T1) / c;
+              const t = cross2(sub2(P1, P0), T1) / c;
               corner = { x: P0.x + t * T0.x, y: P0.y + t * T0.y };
-              const back = cross(sub(P1, P0), T0) / c;
+              const back = cross2(sub2(P1, P0), T0) / c;
               if (t < -1e-12 || back > 1e-12) ok = false;
-              else if (lineDist(corner, P0, P1) > tol) ok = false;
-            } else if (lineDist(Pm, P0, P1) > tol) ok = false;
+              else if (lineDist2(corner, P0, P1) > tol) ok = false;
+            } else if (lineDist2(Pm, P0, P1) > tol) ok = false;
           }
           if (ok) {
             const path = turn > 0 && corner ? [P0, corner, P1] : [P0, P1];
             for (const f of [0.25, 0.5, 0.75]) {
               const Q = f === 0.5 ? Pm : curve.point(u0 + (u1 - u0) * f, s.k);
               for (let i = 0; i + 1 < path.length && ok; i++) {
-                const d = sub(path[i + 1], path[i]), l = Math.hypot(d.x, d.y);
-                if (l > 1e-12 && cross(d, sub(Q, path[i])) / l < -1e-9) ok = false;
+                const d = sub2(path[i + 1], path[i]), l = Math.hypot(d.x, d.y);
+                if (l > 1e-12 && cross2(d, sub2(Q, path[i])) / l < -1e-9) ok = false;
               }
             }
           }
@@ -10687,17 +10980,17 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         };
         for (const s of curve.spans) {
           const parts = 4;
-          let u0 = s.u0, P0 = curve.point(u0, s.k), T0 = direction(curve, u0, s.k, s);
+          let u0 = s.u0, P0 = curve.point(u0, s.k), T0 = direction2(curve, u0, s.k, s);
           for (let j = 1; j <= parts; j++) {
             const u1 = s.u0 + (s.u1 - s.u0) * j / parts;
-            const P1 = curve.point(u1, s.k), T1 = direction(curve, u1, s.k, s);
+            const P1 = curve.point(u1, s.k), T1 = direction2(curve, u1, s.k, s);
             step(s, u0, u1, P0, T0, P1, T1, 0);
             [u0, P0, T0] = [u1, P1, T1];
           }
         }
         out.pop();
       }
-      function flattenPieces(pieces22, tol, keepArcs) {
+      function flattenPieces2(pieces22, tol, keepArcs) {
         const out = [];
         for (const piece of pieces22) {
           if (!piece.curve || keepArcs && piece.curve.kind === "arc") {
@@ -10705,7 +10998,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             continue;
           }
           const pts = [];
-          flattenCurve(piece.curve, tol, pts);
+          flattenCurve2(piece.curve, tol, pts);
           out.push({ x: piece.p.x, y: piece.p.y, b: 0 });
           for (const pt of pts) out.push({ x: pt.x, y: pt.y, b: 0 });
         }
@@ -10733,7 +11026,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         const hit = cache2.get(part);
         if (!hit[kind]) {
           const tol = typeof kind === "number" ? kind : kind === "coarse" ? COARSE2 : DENSE2, keep = kind === "dense";
-          hit[kind] = { outline: flattenPieces(pieces22.outline, tol, keep), holes: pieces22.holes.map((h) => flattenPieces(h, tol, keep)) };
+          hit[kind] = { outline: flattenPieces2(pieces22.outline, tol, keep), holes: pieces22.holes.map((h) => flattenPieces2(h, tol, keep)) };
         }
         return hit[kind];
       }
@@ -10746,51 +11039,51 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return out;
       }
       function allowedAngles2(part) {
-        return part.angles ? [...new Set(part.angles.map(norm))] : [0, 90, 180, 270];
+        return part.angles ? [...new Set(part.angles.map(norm2))] : [0, 90, 180, 270];
       }
       function angleAllowed2(part, angle) {
         if (!part.angles) return true;
         return part.angles.some((a) => {
-          const diff = Math.abs(norm(a) - norm(angle));
+          const diff = Math.abs(norm2(a) - norm2(angle));
           return Math.min(diff, 360 - diff) < 1e-6;
         });
       }
-      var norm2 = (a) => (a % 360 + 360) % 360;
+      var norm22 = (a) => (a % 360 + 360) % 360;
       var isTall2 = (data) => data.settings.sheet.height > data.settings.sheet.width;
-      var turnPoint = (x, y, W2) => [y, W2 - x];
-      function turnLoop(loop, W2) {
+      var turnPoint2 = (x, y, W2) => [y, W2 - x];
+      function turnLoop2(loop, W2) {
         const out = [];
         for (let i = 0; i < loop.length; i += 3) {
           let edge = loop[i + 2];
           if (edge && typeof edge === "object") {
             const points = [];
-            for (let j = 0; j < edge.points.length; j += 2) points.push(...turnPoint(edge.points[j], edge.points[j + 1], W2));
+            for (let j = 0; j < edge.points.length; j += 2) points.push(...turnPoint2(edge.points[j], edge.points[j + 1], W2));
             edge = { ...edge, points };
           }
-          out.push(...turnPoint(loop[i], loop[i + 1], W2), edge);
+          out.push(...turnPoint2(loop[i], loop[i + 1], W2), edge);
         }
         return out;
       }
-      var turned = /* @__PURE__ */ new WeakMap();
+      var turned2 = /* @__PURE__ */ new WeakMap();
       function turnData2(data) {
         if (!isTall2(data)) return data;
-        if (turned.has(data)) return turned.get(data);
+        if (turned2.has(data)) return turned2.get(data);
         const { sheet, grain, keepOut } = data.settings;
         const W2 = sheet.width;
         const settings2 = {
           ...data.settings,
           sheet: { ...sheet, width: sheet.height, height: sheet.width },
           ...grain ? { grain: grain === "width" ? "height" : "width" } : {},
-          ...keepOut ? { keepOut: keepOut.map((z) => ({ ...z, outline: turnLoop(z.outline, W2), ...z.holes ? { holes: z.holes.map((h) => turnLoop(h, W2)) } : {} })) } : {}
+          ...keepOut ? { keepOut: keepOut.map((z) => ({ ...z, outline: turnLoop2(z.outline, W2), ...z.holes ? { holes: z.holes.map((h) => turnLoop2(h, W2)) } : {} })) } : {}
         };
-        const parts = data.parts.map((p) => ({ ...p, ...p.angles ? { angles: p.angles.map((a) => norm2(a - 90)) } : {} }));
+        const parts = data.parts.map((p) => ({ ...p, ...p.angles ? { angles: p.angles.map((a) => norm22(a - 90)) } : {} }));
         const result2 = { ...data, settings: settings2, parts };
-        turned.set(data, result2);
+        turned2.set(data, result2);
         return result2;
       }
       function turnBack(placement, data) {
         const W2 = data.settings.sheet.width;
-        return { ...placement, x: W2 - placement.y, y: placement.x, angle: norm2(placement.angle + 90) };
+        return { ...placement, x: W2 - placement.y, y: placement.x, angle: norm22(placement.angle + 90) };
       }
       function layoutBack(layout, data) {
         if (!isTall2(data) || !layout) return layout;
@@ -10807,51 +11100,51 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           box: { x0: p.box.y0, x1: p.box.y1, y0: W2 - p.box.x1, y1: W2 - p.box.x0 }
         }));
       }
-      var S = 1e5;
+      var S2 = 1e5;
       var { ClipType: ClipType2, PolyType: PolyType2, PolyFillType: PolyFillType2, JoinType: JoinType2, EndType: EndType2 } = ClipperLib2;
-      var toC = (pts) => pts.map((p) => ({ X: Math.round(p.x * S), Y: Math.round(p.y * S) }));
-      var rect = (x0, y0, x1, y1) => toC([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
+      var toC2 = (pts) => pts.map((p) => ({ X: Math.round(p.x * S2), Y: Math.round(p.y * S2) }));
+      var rect2 = (x0, y0, x1, y1) => toC2([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
       var NON_ZERO2 = PolyFillType2.pftNonZero;
       function zonesOn2(data, sheet) {
         return (data.settings.keepOut || []).filter((z) => z.sheet === void 0 || [z.sheet].flat().includes(sheet));
       }
-      function sameFrom(data) {
+      function sameFrom2(data) {
         return Math.max(0, ...(data.settings.keepOut || []).flatMap((z) => z.sheet === void 0 ? [] : [z.sheet].flat().map((s) => s + 1)));
       }
-      function clip(type, subject, clips) {
+      function clip2(type, subject, clips) {
         const c = new ClipperLib2.Clipper(), out = new ClipperLib2.Paths();
         c.AddPaths(subject, PolyType2.ptSubject, true);
         if (clips) c.AddPaths(clips, PolyType2.ptClip, true);
         c.Execute(type, out, NON_ZERO2, NON_ZERO2);
         return out;
       }
-      function region(data, sheet, by, box2) {
+      function region2(data, sheet, by, box2) {
         let all = [];
         for (const z of zonesOn2(data, sheet)) {
           const loops = partLoops2(z, "coarse");
-          const own = clip(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC));
+          const own = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
           const grown = new ClipperLib2.Paths();
           if (by > 0) {
-            const o = new ClipperLib2.ClipperOffset(2, 0.25 * S);
+            const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
             o.AddPaths(own, JoinType2.jtMiter, EndType2.etClosedPolygon);
-            o.Execute(grown, by * S);
+            o.Execute(grown, by * S2);
           }
           all = all.concat(by > 0 ? grown : own);
         }
-        return all.length ? clip(ClipType2.ctIntersection, clip(ClipType2.ctUnion, all), [rect(...box2)]) : [];
+        return all.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all), [rect2(...box2)]) : [];
       }
-      var areaOf = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S * S);
+      var areaOf = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S2 * S2);
       var areas = /* @__PURE__ */ new WeakMap();
       function zoneArea2(data, sheet, right) {
         if (!data.settings.keepOut?.length) return 0;
         const { width, height, margin } = data.settings.sheet;
         const end = Math.min(width - margin, right ?? Infinity);
         if (end <= margin) return 0;
-        const key = `${Math.min(sheet, sameFrom(data))} ${end}`;
+        const key = `${Math.min(sheet, sameFrom2(data))} ${end}`;
         if (!areas.has(data.settings)) areas.set(data.settings, /* @__PURE__ */ new Map());
         const known = areas.get(data.settings);
         if (known.size > 500) known.clear();
-        if (!known.has(key)) known.set(key, areaOf(region(data, sheet, 0, [margin, margin, end, height - margin])));
+        if (!known.has(key)) known.set(key, areaOf(region2(data, sheet, 0, [margin, margin, end, height - margin])));
         return known.get(key);
       }
       function engineZones(data, by, reach, tile) {
@@ -10859,11 +11152,11 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         const { width, height, margin } = data.settings.sheet;
         const m = margin - reach + GAP;
         const of = (sheet) => {
-          const all = region(data, sheet, by, [m, m, width - m, height - m]);
-          const inside2 = all.length ? clip(ClipType2.ctIntersection, all, [rect(margin, margin, width - margin, height - margin)]) : [];
+          const all = region2(data, sheet, by, [m, m, width - m, height - m]);
+          const inside2 = all.length ? clip2(ClipType2.ctIntersection, all, [rect2(margin, margin, width - margin, height - margin)]) : [];
           return { pieces: simplePieces(all, tile), area: areaOf(inside2) };
         };
-        const from = sameFrom(data), out = [];
+        const from = sameFrom2(data), out = [];
         for (let s = 0; s < from; s++) out.push({ sheet: s, ...of(s) });
         out.push({ sheet: null, ...of(from) });
         return out;
@@ -10873,25 +11166,25 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         const out = [];
         const walk = (some, depth) => {
           for (const { outer, holes } of withHoles(some)) {
-            if (Math.abs(ClipperLib2.Clipper.Area(outer)) < 0.01 * S * S) continue;
+            if (Math.abs(ClipperLib2.Clipper.Area(outer)) < 0.01 * S2 * S2) continue;
             const b = boxOf(outer), w = b.x1 - b.x0, h = b.y1 - b.y0;
-            const big = Math.max(w, h) > tile * S;
+            const big = Math.max(w, h) > tile * S2;
             if (!holes.length && !big || depth > 24) {
               if (holes.length) throw new Error("nest-pack: a no-go zone has too many holes");
-              out.push(outer.map((p) => [p.X / S, p.Y / S]));
+              out.push(outer.map((p) => [p.X / S2, p.Y / S2]));
               continue;
             }
             const along = w >= h ? "X" : "Y";
             const hole = holes[0] && boxOf(holes[0]);
             const at2 = big ? along === "X" ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2 : along === "X" ? (hole.x0 + hole.x1) / 2 : (hole.y0 + hole.y1) / 2;
-            const half = GAP / 2 * S, all = [outer, ...holes];
-            const side = (x0, y0, x1, y1) => clip(ClipType2.ctIntersection, all, [[{ X: x0, Y: y0 }, { X: x1, Y: y0 }, { X: x1, Y: y1 }, { X: x0, Y: y1 }].map((p) => ({ X: Math.round(p.X), Y: Math.round(p.Y) }))]);
+            const half = GAP / 2 * S2, all = [outer, ...holes];
+            const side = (x0, y0, x1, y1) => clip2(ClipType2.ctIntersection, all, [[{ X: x0, Y: y0 }, { X: x1, Y: y0 }, { X: x1, Y: y1 }, { X: x0, Y: y1 }].map((p) => ({ X: Math.round(p.X), Y: Math.round(p.Y) }))]);
             if (along === "X") {
-              walk(side(b.x0 - S, b.y0 - S, at2 - half, b.y1 + S), depth + 1);
-              walk(side(at2 + half, b.y0 - S, b.x1 + S, b.y1 + S), depth + 1);
+              walk(side(b.x0 - S2, b.y0 - S2, at2 - half, b.y1 + S2), depth + 1);
+              walk(side(at2 + half, b.y0 - S2, b.x1 + S2, b.y1 + S2), depth + 1);
             } else {
-              walk(side(b.x0 - S, b.y0 - S, b.x1 + S, at2 - half), depth + 1);
-              walk(side(b.x0 - S, at2 + half, b.x1 + S, b.y1 + S), depth + 1);
+              walk(side(b.x0 - S2, b.y0 - S2, b.x1 + S2, at2 - half), depth + 1);
+              walk(side(b.x0 - S2, at2 + half, b.x1 + S2, b.y1 + S2), depth + 1);
             }
           }
         };
@@ -10927,11 +11220,11 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       var COLLINEAR2 = 0.01;
       var MIN_SHARED = 10;
       var EPS = 1e-8;
-      var sub2 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+      var sub22 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
       var add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
       var mul = (a, s) => ({ x: a.x * s, y: a.y * s });
       var dot = (a, b) => a.x * b.x + a.y * b.y;
-      var cross2 = (a, b) => a.x * b.y - a.y * b.x;
+      var cross22 = (a, b) => a.x * b.y - a.y * b.x;
       var dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
       function signedArea(loop) {
         let s = 0;
@@ -10960,10 +11253,10 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         for (let i = 0; i < loop.length; i++) {
           const p = loop[i], q = loop[(i + 1) % loop.length], len = lengths[i];
           if (!p.b && len > EPS) {
-            const u = mul(sub2(q, p), 1 / len), n = mul({ x: u.y, y: -u.x }, sign);
+            const u = mul(sub22(q, p), 1 / len), n = mul({ x: u.y, y: -u.x }, sign);
             const e = { owner, a: add(p, mul(n, half)), b: add(q, mul(n, half)), u, n, length: len, from };
             const last = edges[edges.length - 1];
-            if (last && dist(last.b, e.a) < EPS && Math.abs(cross2(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
+            if (last && dist(last.b, e.a) < EPS && Math.abs(cross22(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
               last.b = e.b;
               last.length += len;
             } else edges.push(e);
@@ -10972,7 +11265,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         }
         if (edges.length > 1) {
           const first = edges[0], last = edges[edges.length - 1];
-          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist(last.b, first.a) < EPS && Math.abs(cross2(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
+          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist(last.b, first.a) < EPS && Math.abs(cross22(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
             edges.shift();
             last.b = first.b;
             last.length += first.length;
@@ -10982,14 +11275,14 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       }
       function matchEdges(a, b, slack = EPS) {
         if (a.owner === b.owner || dot(a.n, b.n) > -0.999999) return null;
-        const b0 = dot(sub2(b.a, a.a), a.u), b1 = dot(sub2(b.b, a.a), a.u);
+        const b0 = dot(sub22(b.a, a.a), a.u), b1 = dot(sub22(b.b, a.a), a.u);
         const lo = Math.max(0, Math.min(b0, b1)), hi = Math.min(a.length, Math.max(b0, b1));
         if (hi - lo + slack < MIN_SHARED) return null;
         const from = add(a.a, mul(a.u, lo)), to = add(a.a, mul(a.u, hi));
-        const error = Math.max(Math.abs(cross2(sub2(from, b.a), b.u)), Math.abs(cross2(sub2(to, b.a), b.u)));
+        const error = Math.max(Math.abs(cross22(sub22(from, b.a), b.u)), Math.abs(cross22(sub22(to, b.a), b.u)));
         if (error > COLLINEAR2 + EPS) return null;
         const clamp = (t) => Math.min(b.length, Math.max(0, t));
-        const t0 = clamp(dot(sub2(from, b.a), b.u)), t1 = clamp(dot(sub2(to, b.a), b.u));
+        const t0 = clamp(dot(sub22(from, b.a), b.u)), t1 = clamp(dot(sub22(to, b.a), b.u));
         return { from, to, error, cover: [[a.owner, a.from + lo, a.from + hi], [b.owner, b.from + Math.min(t0, t1), b.from + Math.max(t0, t1)]] };
       }
       function merged(length2, spans, gap22) {
@@ -11011,9 +11304,9 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       function chains(lines) {
         lines = lines.filter(([p, q]) => dist(p, q) > EPS).map(([p, q]) => [p, q]);
         const join = (a, b) => {
-          const len = dist(a[0], a[1]), u = mul(sub2(a[1], a[0]), 1 / len);
-          if (Math.abs(cross2(sub2(b[0], a[0]), u)) > EPS || Math.abs(cross2(sub2(b[1], a[0]), u)) > EPS) return null;
-          const p = dot(sub2(b[0], a[0]), u), q = dot(sub2(b[1], a[0]), u);
+          const len = dist(a[0], a[1]), u = mul(sub22(a[1], a[0]), 1 / len);
+          if (Math.abs(cross22(sub22(b[0], a[0]), u)) > EPS || Math.abs(cross22(sub22(b[1], a[0]), u)) > EPS) return null;
+          const p = dot(sub22(b[0], a[0]), u), q = dot(sub22(b[1], a[0]), u);
           if (Math.min(p, q) > len + EPS || Math.max(p, q) < -EPS) return null;
           return [add(a[0], mul(u, Math.min(p, q, 0))), add(a[0], mul(u, Math.max(p, q, len)))];
         };
@@ -11029,11 +11322,11 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         }
         const splits = lines.map(() => [0, 1]);
         for (let i = 0; i < lines.length; i++) {
-          const a = lines[i], r = sub2(a[1], a[0]);
+          const a = lines[i], r = sub22(a[1], a[0]);
           for (let j = i + 1; j < lines.length; j++) {
-            const b = lines[j], s = sub2(b[1], b[0]), den = cross2(r, s);
+            const b = lines[j], s = sub22(b[1], b[0]), den = cross22(r, s);
             if (Math.abs(den) < 1e-12) continue;
-            const d = sub2(b[0], a[0]), t = cross2(d, s) / den, v = cross2(d, r) / den;
+            const d = sub22(b[0], a[0]), t = cross22(d, s) / den, v = cross22(d, r) / den;
             if (t >= -EPS && t <= 1 + EPS && v >= -EPS && v <= 1 + EPS) {
               splits[i].push(Math.min(1, Math.max(0, t)));
               splits[j].push(Math.min(1, Math.max(0, v)));
@@ -11052,7 +11345,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         lines.forEach((line, i) => {
           const ts = [...new Set(splits[i].sort((a, b) => a - b))].filter((t, k, all) => k === 0 || t - all[k - 1] >= 1e-12);
           for (let k = 1; k < ts.length; k++) {
-            const at2 = (t) => add(line[0], mul(sub2(line[1], line[0]), t));
+            const at2 = (t) => add(line[0], mul(sub22(line[1], line[0]), t));
             const n0 = node(at2(ts[k - 1])), n1 = node(at2(ts[k])), key = `${Math.min(n0, n1)},${Math.max(n0, n1)}`;
             if (n0 !== n1 && !unique.has(key)) {
               unique.add(key);
@@ -11185,7 +11478,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           if (!p.b) continue;
           const sweep = 4 * Math.atan(p.b), c = dist(p, q);
           if (c < EPS) continue;
-          const r = c / (2 * Math.abs(Math.sin(sweep / 2))), u = mul(sub2(q, p), 1 / c), left = { x: -u.y, y: u.x };
+          const r = c / (2 * Math.abs(Math.sin(sweep / 2))), u = mul(sub22(q, p), 1 / c), left = { x: -u.y, y: u.x };
           const centre = add(mul(add(p, q), 0.5), mul(left, c * (1 - p.b * p.b) / (4 * p.b)));
           const a0 = Math.atan2(p.y - centre.y, p.x - centre.x);
           const n = Math.max(1, Math.ceil(Math.abs(sweep) / (2 * Math.acos(Math.max(-1, 1 - sag / r)))));
@@ -11201,19 +11494,19 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return pts.map((p, i) => [p, pts[(i + 1) % pts.length]]);
       });
       function pointSeg(p, [a, b]) {
-        const ab = sub2(b, a), len = dot(ab, ab), t = len > 0 ? Math.min(1, Math.max(0, dot(sub2(p, a), ab) / len)) : 0;
+        const ab = sub22(b, a), len = dot(ab, ab), t = len > 0 ? Math.min(1, Math.max(0, dot(sub22(p, a), ab) / len)) : 0;
         return dist(p, add(a, mul(ab, t)));
       }
       function segSeg(s, t) {
-        const [a, b] = s, [c, e] = t, r = sub2(b, a), q = sub2(e, c), den = cross2(r, q);
+        const [a, b] = s, [c, e] = t, r = sub22(b, a), q = sub22(e, c), den = cross22(r, q);
         if (Math.abs(den) > 1e-15) {
-          const w = sub2(c, a), u = cross2(w, q) / den, v = cross2(w, r) / den;
+          const w = sub22(c, a), u = cross22(w, q) / den, v = cross22(w, r) / den;
           if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return 0;
         }
         return Math.min(pointSeg(a, t), pointSeg(b, t), pointSeg(c, s), pointSeg(e, s));
       }
       function within2(s, c, r) {
-        const f = (t) => pointSeg(add(s[0], mul(sub2(s[1], s[0]), t)), c);
+        const f = (t) => pointSeg(add(s[0], mul(sub22(s[1], s[0]), t)), c);
         let lo = 0, hi = 1;
         for (let k = 0; k < 60; k++) {
           const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
@@ -11242,7 +11535,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           const s = matchEdges(a, b);
           if (!s) continue;
           const h = mul(a.n, k / 2);
-          onA.push([sub2(s.from, h), sub2(s.to, h)]);
+          onA.push([sub22(s.from, h), sub22(s.to, h)]);
           onB.push([add(s.from, h), add(s.to, h)]);
         }
         if (!onA.length) return false;
@@ -11258,7 +11551,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               parts = parts.flatMap(([t0, t1]) => [[t0, Math.min(t1, w[0])], [Math.max(t0, w[1]), t1]]).filter(([t0, t1]) => t1 - t0 > 1e-9);
             }
             for (const [t0, t1] of parts) {
-              const piece = [add(s[0], mul(sub2(s[1], s[0]), t0)), add(s[0], mul(sub2(s[1], s[0]), t1))];
+              const piece = [add(s[0], mul(sub22(s[1], s[0]), t0)), add(s[0], mul(sub22(s[1], s[0]), t1))];
               for (const q of qs) if (segSeg(piece, q) < d - KERF_TOL) return false;
             }
           }
@@ -11334,7 +11627,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           const out2 = [];
           for (const a of edges) for (const j of nearby) for (const e of parts[j].edges) {
             if (dot(a.n, e.n) > -0.999999) continue;
-            const da = sub2(e.a, a.a), db = sub2(e.b, a.a);
+            const da = sub22(e.a, a.a), db = sub22(e.b, a.a);
             out2.push({ a, e, off: dot(da, a.n), e0: dot(da, a.u), e1: dot(db, a.u) });
           }
           return out2;
@@ -11375,8 +11668,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             });
             if (!nearby.length) continue;
             const poses = [{ placement: out[i], item, edges: part.edges }];
-            const turned2 = turnedOf(i);
-            if (turned2) poses.push(turned2);
+            const turned22 = turnedOf(i);
+            if (turned22) poses.push(turned22);
             const old = sharedAfter(pairsOf(part.edges, nearby), 0, 0);
             const candidates = [];
             for (const pose of poses) {
@@ -11386,8 +11679,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               for (const { a, e, off } of pairs) {
                 const normal = off - SAFE;
                 if (Math.abs(normal) > reach) continue;
-                const mid = sub2(mul(add(e.a, e.b), 0.5), mul(add(a.a, a.b), 0.5));
-                for (const t of [0, dot(sub2(e.a, a.b), a.u), dot(sub2(e.b, a.a), a.u), dot(mid, a.u)]) {
+                const mid = sub22(mul(add(e.a, e.b), 0.5), mul(add(a.a, a.b), 0.5));
+                for (const t of [0, dot(sub22(e.a, a.b), a.u), dot(sub22(e.b, a.a), a.u), dot(mid, a.u)]) {
                   const delta = add(mul(a.n, normal), mul(a.u, t)), len = Math.hypot(delta.x, delta.y);
                   if (len <= reach && len > EPS) deltas.push(delta);
                 }
@@ -12024,9 +12317,9 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         }
       }
       var WASM2 = "";
-      var S2 = 1e5;
-      var toC2 = (pts) => pts.map((p) => ({ X: Math.round(p.x * S2), Y: Math.round(p.y * S2) }));
-      var fromC = (path) => path.map((p) => ({ x: p.X / S2, y: p.Y / S2 }));
+      var S22 = 1e5;
+      var toC22 = (pts) => pts.map((p) => ({ X: Math.round(p.x * S22), Y: Math.round(p.y * S22) }));
+      var fromC = (path) => path.map((p) => ({ x: p.X / S22, y: p.Y / S22 }));
       var areaOf2 = (q) => {
         let a = 0;
         for (let i = 0; i < q.length; i++) {
@@ -12046,10 +12339,10 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 };
       };
       function offset(loops, by) {
-        const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
-        for (const l of loops) o.AddPath(toC2(l), ClipperLib2.JoinType.jtMiter, ClipperLib2.EndType.etClosedPolygon);
+        const o = new ClipperLib2.ClipperOffset(2, 0.25 * S22);
+        for (const l of loops) o.AddPath(toC22(l), ClipperLib2.JoinType.jtMiter, ClipperLib2.EndType.etClosedPolygon);
         const out = new ClipperLib2.Paths();
-        o.Execute(out, by * S2);
+        o.Execute(out, by * S22);
         return out.map(fromC);
       }
       function shrink(hole, by) {
@@ -12112,8 +12405,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           cuts.push(h);
         }
         const c = new ClipperLib2.Clipper();
-        c.AddPath(toC2(outline), ClipperLib2.PolyType.ptSubject, true);
-        c.AddPaths(cuts.map((q) => areaOf2(q) < 0 ? q.slice().reverse() : q).map(toC2), ClipperLib2.PolyType.ptClip, true);
+        c.AddPath(toC22(outline), ClipperLib2.PolyType.ptSubject, true);
+        c.AddPaths(cuts.map((q) => areaOf2(q) < 0 ? q.slice().reverse() : q).map(toC22), ClipperLib2.PolyType.ptClip, true);
         const out = new ClipperLib2.Paths();
         c.Execute(ClipperLib2.ClipType.ctDifference, out, ClipperLib2.PolyFillType.pftNonZero, ClipperLib2.PolyFillType.pftNonZero);
         const loops = out.map(fromC).sort((p, q) => Math.abs(areaOf2(q)) - Math.abs(areaOf2(p)));
@@ -12266,18 +12559,18 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         ];
         const b = [H.A[0][0] * C.b[0] + H.A[0][1] * C.b[1] + H.b[0], H.A[1][0] * C.b[0] + H.A[1][1] * C.b[1] + H.b[1]];
         const flip = A[0][0] * A[1][1] - A[0][1] * A[1][0] < 0;
-        const round = (v) => Math.round(v * 1e3) / 1e3;
+        const round2 = (v) => Math.round(v * 1e3) / 1e3;
         const snap = (a) => {
           const q = (Math.round(a) % 360 + 360) % 360;
           return Math.abs(a - Math.round(a)) < 1e-6 ? q : (a % 360 + 360) % 360;
         };
         if (!flip) {
           const angle2 = snap(Math.atan2(A[1][0], A[0][0]) * 180 / Math.PI);
-          return { sheet: hostPl.sheet, x: round(b[0]), y: round(b[1]), angle: angle2 };
+          return { sheet: hostPl.sheet, x: round2(b[0]), y: round2(b[1]), angle: angle2 };
         }
         const angle = snap(Math.atan2(-A[1][0], -A[0][0]) * 180 / Math.PI);
         const r = angle * Math.PI / 180, w = c.w;
-        return { sheet: hostPl.sheet, x: round(b[0] - Math.cos(r) * w), y: round(b[1] - Math.sin(r) * w), angle, flip: true };
+        return { sheet: hostPl.sheet, x: round2(b[0] - Math.cos(r) * w), y: round2(b[1] - Math.sin(r) * w), angle, flip: true };
       }
       var HOLD = 0.1;
       var POLES = [[24, 0], [10, 0.8], [6, 0.9]];
@@ -12302,16 +12595,16 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return loaded;
       }
       function passOptions(pass) {
-        const round = Math.min(2, pass >> 3);
+        const round2 = Math.min(2, pass >> 3);
         switch (pass % 4) {
           case 0:
-            return pass === 0 ? { effort: 0, iters: 20, compress: 0 } : { effort: 1 + round, iters: 50, compress: 6 };
+            return pass === 0 ? { effort: 0, iters: 20, compress: 0 } : { effort: 1 + round2, iters: 50, compress: 6 };
           case 1:
             return { effort: 1, iters: 20, compress: 6 };
           case 2:
             return { effort: 0, iters: 50, compress: 8, step: 45 };
           default:
-            return { effort: 2 + round, iters: 20, compress: 6 };
+            return { effort: 2 + round2, iters: 20, compress: 6 };
         }
       }
       function request(data, { seed = 1, pass = 0, seconds = 300, open = false } = {}) {
@@ -13022,42 +13315,42 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         if (edge.weights) r.weights = edge.weights.slice().reverse();
         return r;
       }
-      function lineDist(pt, a, b) {
-        const d = sub(b, a), l = Math.hypot(d.x, d.y);
-        return l > 0 ? Math.abs(cross(d, sub(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
+      function lineDist2(pt, a, b) {
+        const d = sub2(b, a), l = Math.hypot(d.x, d.y);
+        return l > 0 ? Math.abs(cross2(d, sub2(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
       }
-      function direction(curve, u, k, s) {
-        const t = unit(curve.tangent(u, k));
+      function direction2(curve, u, k, s) {
+        const t = unit2(curve.tangent(u, k));
         if (t) return t;
         const h = (s.u1 - s.u0) * 1e-6;
         const a = curve.point(Math.max(s.u0, u - h), k), b = curve.point(Math.min(s.u1, u + h), k);
-        return unit(sub(b, a)) || { x: 1, y: 0 };
+        return unit2(sub2(b, a)) || { x: 1, y: 0 };
       }
-      function flattenCurve(curve, tol, out) {
+      function flattenCurve2(curve, tol, out) {
         const turnMax = 0.5;
         const step = (s, u0, u1, P0, T0, P1, T1, depth) => {
           const um = (u0 + u1) / 2;
-          const Pm = curve.point(um, s.k), Tm = direction(curve, um, s.k, s);
-          const turn = Math.atan2(cross(T0, T1), T0.x * T1.x + T0.y * T1.y);
-          let ok = Math.abs(turn) <= turnMax && cross(T0, Tm) * cross(Tm, T1) >= -1e-12;
+          const Pm = curve.point(um, s.k), Tm = direction2(curve, um, s.k, s);
+          const turn = Math.atan2(cross2(T0, T1), T0.x * T1.x + T0.y * T1.y);
+          let ok = Math.abs(turn) <= turnMax && cross2(T0, Tm) * cross2(Tm, T1) >= -1e-12;
           let corner = null;
           if (ok) {
-            const c = cross(T0, T1);
+            const c = cross2(T0, T1);
             if (Math.abs(c) > 1e-12) {
-              const t = cross(sub(P1, P0), T1) / c;
+              const t = cross2(sub2(P1, P0), T1) / c;
               corner = { x: P0.x + t * T0.x, y: P0.y + t * T0.y };
-              const back = cross(sub(P1, P0), T0) / c;
+              const back = cross2(sub2(P1, P0), T0) / c;
               if (t < -1e-12 || back > 1e-12) ok = false;
-              else if (lineDist(corner, P0, P1) > tol) ok = false;
-            } else if (lineDist(Pm, P0, P1) > tol) ok = false;
+              else if (lineDist2(corner, P0, P1) > tol) ok = false;
+            } else if (lineDist2(Pm, P0, P1) > tol) ok = false;
           }
           if (ok) {
             const path = turn > 0 && corner ? [P0, corner, P1] : [P0, P1];
             for (const f of [0.25, 0.5, 0.75]) {
               const Q = f === 0.5 ? Pm : curve.point(u0 + (u1 - u0) * f, s.k);
               for (let i = 0; i + 1 < path.length && ok; i++) {
-                const d = sub(path[i + 1], path[i]), l = Math.hypot(d.x, d.y);
-                if (l > 1e-12 && cross(d, sub(Q, path[i])) / l < -1e-9) ok = false;
+                const d = sub2(path[i + 1], path[i]), l = Math.hypot(d.x, d.y);
+                if (l > 1e-12 && cross2(d, sub2(Q, path[i])) / l < -1e-9) ok = false;
               }
             }
           }
@@ -13071,17 +13364,17 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         };
         for (const s of curve.spans) {
           const parts = 4;
-          let u0 = s.u0, P0 = curve.point(u0, s.k), T0 = direction(curve, u0, s.k, s);
+          let u0 = s.u0, P0 = curve.point(u0, s.k), T0 = direction2(curve, u0, s.k, s);
           for (let j = 1; j <= parts; j++) {
             const u1 = s.u0 + (s.u1 - s.u0) * j / parts;
-            const P1 = curve.point(u1, s.k), T1 = direction(curve, u1, s.k, s);
+            const P1 = curve.point(u1, s.k), T1 = direction2(curve, u1, s.k, s);
             step(s, u0, u1, P0, T0, P1, T1, 0);
             [u0, P0, T0] = [u1, P1, T1];
           }
         }
         out.pop();
       }
-      function flattenPieces(pieces22, tol, keepArcs) {
+      function flattenPieces2(pieces22, tol, keepArcs) {
         const out = [];
         for (const piece of pieces22) {
           if (!piece.curve || keepArcs && piece.curve.kind === "arc") {
@@ -13089,7 +13382,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             continue;
           }
           const pts = [];
-          flattenCurve(piece.curve, tol, pts);
+          flattenCurve2(piece.curve, tol, pts);
           out.push({ x: piece.p.x, y: piece.p.y, b: 0 });
           for (const pt of pts) out.push({ x: pt.x, y: pt.y, b: 0 });
         }
@@ -13116,7 +13409,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         const hit = cache2.get(part);
         if (!hit[kind]) {
           const tol = typeof kind === "number" ? kind : kind === "coarse" ? COARSE2 : DENSE2, keep = kind === "dense";
-          hit[kind] = { outline: flattenPieces(pieces22.outline, tol, keep), holes: pieces22.holes.map((h) => flattenPieces(h, tol, keep)) };
+          hit[kind] = { outline: flattenPieces2(pieces22.outline, tol, keep), holes: pieces22.holes.map((h) => flattenPieces2(h, tol, keep)) };
         }
         return hit[kind];
       }
@@ -13131,7 +13424,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       function angleAllowed2(part, angle) {
         if (!part.angles) return true;
         return part.angles.some((a) => {
-          const diff = Math.abs(norm(a) - norm(angle));
+          const diff = Math.abs(norm2(a) - norm2(angle));
           return Math.min(diff, 360 - diff) < 1e-6;
         });
       }
@@ -13152,52 +13445,52 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         } catch (message) {
           throw typeof message === "string" ? new Error(message) : message;
         }
-        return flattenPieces(pieces22, tol, keepArcs);
+        return flattenPieces2(pieces22, tol, keepArcs);
       }
-      var SPLINE_END_TOL2, COARSE2, DENSE2, isNum2, norm, cross, unit, sub, cache2;
+      var SPLINE_END_TOL2, COARSE2, DENSE2, isNum2, norm2, cross2, unit2, sub2, cache2;
       var init_format2 = __esm2({
         "node_modules/nest-pack/src/format.js"() {
           SPLINE_END_TOL2 = 5e-3;
           COARSE2 = 0.1;
           DENSE2 = 1e-3;
           isNum2 = (v) => typeof v === "number" && Number.isFinite(v);
-          norm = (a) => (a % 360 + 360) % 360;
-          cross = (a, b) => a.x * b.y - a.y * b.x;
-          unit = (v) => {
+          norm2 = (a) => (a % 360 + 360) % 360;
+          cross2 = (a, b) => a.x * b.y - a.y * b.x;
+          unit2 = (v) => {
             const l = Math.hypot(v.x, v.y);
             return l > 0 ? { x: v.x / l, y: v.y / l } : null;
           };
-          sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+          sub2 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
           cache2 = /* @__PURE__ */ new WeakMap();
         }
       });
-      function turnLoop(loop, W2) {
+      function turnLoop2(loop, W2) {
         const out = [];
         for (let i = 0; i < loop.length; i += 3) {
           let edge = loop[i + 2];
           if (edge && typeof edge === "object") {
             const points = [];
-            for (let j = 0; j < edge.points.length; j += 2) points.push(...turnPoint(edge.points[j], edge.points[j + 1], W2));
+            for (let j = 0; j < edge.points.length; j += 2) points.push(...turnPoint2(edge.points[j], edge.points[j + 1], W2));
             edge = { ...edge, points };
           }
-          out.push(...turnPoint(loop[i], loop[i + 1], W2), edge);
+          out.push(...turnPoint2(loop[i], loop[i + 1], W2), edge);
         }
         return out;
       }
       function turnData2(data2) {
         if (!isTall2(data2)) return data2;
-        if (turned.has(data2)) return turned.get(data2);
+        if (turned2.has(data2)) return turned2.get(data2);
         const { sheet, grain, keepOut } = data2.settings;
         const W2 = sheet.width;
         const settings2 = {
           ...data2.settings,
           sheet: { ...sheet, width: sheet.height, height: sheet.width },
           ...grain ? { grain: grain === "width" ? "height" : "width" } : {},
-          ...keepOut ? { keepOut: keepOut.map((z) => ({ ...z, outline: turnLoop(z.outline, W2), ...z.holes ? { holes: z.holes.map((h) => turnLoop(h, W2)) } : {} })) } : {}
+          ...keepOut ? { keepOut: keepOut.map((z) => ({ ...z, outline: turnLoop2(z.outline, W2), ...z.holes ? { holes: z.holes.map((h) => turnLoop2(h, W2)) } : {} })) } : {}
         };
-        const parts = data2.parts.map((p) => ({ ...p, ...p.angles ? { angles: p.angles.map((a) => norm2(a - 90)) } : {} }));
+        const parts = data2.parts.map((p) => ({ ...p, ...p.angles ? { angles: p.angles.map((a) => norm22(a - 90)) } : {} }));
         const result2 = { ...data2, settings: settings2, parts };
-        turned.set(data2, result2);
+        turned2.set(data2, result2);
         return result2;
       }
       function placedTurned2(placed, data2) {
@@ -13210,13 +13503,13 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           box: { x0: p.box.y0, x1: p.box.y1, y0: W2 - p.box.x1, y1: W2 - p.box.x0 }
         }));
       }
-      var norm2, isTall2, turnPoint, turned;
+      var norm22, isTall2, turnPoint2, turned2;
       var init_turn2 = __esm2({
         "node_modules/nest-pack/src/turn.js"() {
-          norm2 = (a) => (a % 360 + 360) % 360;
+          norm22 = (a) => (a % 360 + 360) % 360;
           isTall2 = (data2) => data2.settings.sheet.height > data2.settings.sheet.width;
-          turnPoint = (x, y, W2) => [y, W2 - x];
-          turned = /* @__PURE__ */ new WeakMap();
+          turnPoint2 = (x, y, W2) => [y, W2 - x];
+          turned2 = /* @__PURE__ */ new WeakMap();
         }
       });
       var self22, document2, module2, ClipperLib2;
@@ -13250,7 +13543,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               }
               return d2;
             }
-            function S2(a, b, c, e, d2, g) {
+            function S22(a, b, c, e, d2, g) {
               var h = b & 16383;
               for (b >>= 14; 0 <= --g; ) {
                 var l = this[a] & 16383, k2 = this[a++] >> 14, n = b * l + k2 * h, l = h * l + ((n & 16383) << 14) + c[e] + d2;
@@ -13335,7 +13628,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             P = -1 != p.indexOf("msie 7") ? 1 : 0;
             p = -1 != p.indexOf("msie ") ? 1 : 0;
             d.biginteger_used = null;
-            "Microsoft Internet Explorer" == r ? (k.prototype.am = R, r = 30) : "Netscape" != r ? (k.prototype.am = Q, r = 26) : (k.prototype.am = S2, r = 28);
+            "Microsoft Internet Explorer" == r ? (k.prototype.am = R, r = 30) : "Netscape" != r ? (k.prototype.am = Q, r = 26) : (k.prototype.am = S22, r = 28);
             k.prototype.DB = r;
             k.prototype.DM = (1 << r) - 1;
             k.prototype.DV = 1 << r;
@@ -16239,65 +16532,65 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       function zonesOn2(data2, sheet) {
         return (data2.settings.keepOut || []).filter((z) => z.sheet === void 0 || [z.sheet].flat().includes(sheet));
       }
-      function sameFrom(data2) {
+      function sameFrom2(data2) {
         return Math.max(0, ...(data2.settings.keepOut || []).flatMap((z) => z.sheet === void 0 ? [] : [z.sheet].flat().map((s) => s + 1)));
       }
-      function clip(type, subject, clips) {
+      function clip2(type, subject, clips) {
         const c = new ClipperLib2.Clipper(), out = new ClipperLib2.Paths();
         c.AddPaths(subject, PolyType2.ptSubject, true);
         if (clips) c.AddPaths(clips, PolyType2.ptClip, true);
         c.Execute(type, out, NON_ZERO2, NON_ZERO2);
         return out;
       }
-      function region(data2, sheet, by, box2) {
+      function region2(data2, sheet, by, box2) {
         let all = [];
         for (const z of zonesOn2(data2, sheet)) {
           const loops = partLoops2(z, "coarse");
-          const own = clip(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC));
+          const own = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
           const grown = new ClipperLib2.Paths();
           if (by > 0) {
-            const o = new ClipperLib2.ClipperOffset(2, 0.25 * S);
+            const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
             o.AddPaths(own, JoinType2.jtMiter, EndType2.etClosedPolygon);
-            o.Execute(grown, by * S);
+            o.Execute(grown, by * S2);
           }
           all = all.concat(by > 0 ? grown : own);
         }
-        return all.length ? clip(ClipType2.ctIntersection, clip(ClipType2.ctUnion, all), [rect(...box2)]) : [];
+        return all.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all), [rect2(...box2)]) : [];
       }
       function zoneArea2(data2, sheet, right) {
         if (!data2.settings.keepOut?.length) return 0;
         const { width, height, margin } = data2.settings.sheet;
         const end = Math.min(width - margin, right ?? Infinity);
         if (end <= margin) return 0;
-        const key = `${Math.min(sheet, sameFrom(data2))} ${end}`;
+        const key = `${Math.min(sheet, sameFrom2(data2))} ${end}`;
         if (!areas.has(data2.settings)) areas.set(data2.settings, /* @__PURE__ */ new Map());
         const known = areas.get(data2.settings);
         if (known.size > 500) known.clear();
-        if (!known.has(key)) known.set(key, areaOf(region(data2, sheet, 0, [margin, margin, end, height - margin])));
+        if (!known.has(key)) known.set(key, areaOf(region2(data2, sheet, 0, [margin, margin, end, height - margin])));
         return known.get(key);
       }
       function zoneLoops2(data2, sheet) {
         if (!data2.settings.keepOut?.length) return [];
         const { width, height } = data2.settings.sheet;
-        const at2 = Math.min(sheet, sameFrom(data2));
-        if (!drawn.has(data2.settings)) drawn.set(data2.settings, /* @__PURE__ */ new Map());
-        const known = drawn.get(data2.settings);
-        if (!known.has(at2)) known.set(at2, region(data2, at2, 0, [0, 0, width, height]).map((path) => path.map((p) => ({ x: p.X / S, y: p.Y / S }))));
+        const at2 = Math.min(sheet, sameFrom2(data2));
+        if (!drawn2.has(data2.settings)) drawn2.set(data2.settings, /* @__PURE__ */ new Map());
+        const known = drawn2.get(data2.settings);
+        if (!known.has(at2)) known.set(at2, region2(data2, at2, 0, [0, 0, width, height]).map((path) => path.map((p) => ({ x: p.X / S2, y: p.Y / S2 }))));
         return known.get(at2);
       }
-      var S, ClipType2, PolyType2, PolyFillType2, JoinType2, EndType2, toC, rect, NON_ZERO2, areaOf, areas, drawn;
+      var S2, ClipType2, PolyType2, PolyFillType2, JoinType2, EndType2, toC2, rect2, NON_ZERO2, areaOf, areas, drawn2;
       var init_zones2 = __esm2({
         "node_modules/nest-pack/src/zones.js"() {
           init_clipper2();
           init_format2();
-          S = 1e5;
+          S2 = 1e5;
           ({ ClipType: ClipType2, PolyType: PolyType2, PolyFillType: PolyFillType2, JoinType: JoinType2, EndType: EndType2 } = ClipperLib2);
-          toC = (pts) => pts.map((p) => ({ X: Math.round(p.x * S), Y: Math.round(p.y * S) }));
-          rect = (x0, y0, x1, y1) => toC([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
+          toC2 = (pts) => pts.map((p) => ({ X: Math.round(p.x * S2), Y: Math.round(p.y * S2) }));
+          rect2 = (x0, y0, x1, y1) => toC2([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
           NON_ZERO2 = PolyFillType2.pftNonZero;
-          areaOf = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S * S);
+          areaOf = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S2 * S2);
           areas = /* @__PURE__ */ new WeakMap();
-          drawn = /* @__PURE__ */ new WeakMap();
+          drawn2 = /* @__PURE__ */ new WeakMap();
         }
       });
       function signedArea(loop) {
@@ -16327,10 +16620,10 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         for (let i = 0; i < loop.length; i++) {
           const p = loop[i], q = loop[(i + 1) % loop.length], len2 = lengths[i];
           if (!p.b && len2 > EPS) {
-            const u = mul(sub2(q, p), 1 / len2), n = mul({ x: u.y, y: -u.x }, sign);
+            const u = mul(sub22(q, p), 1 / len2), n = mul({ x: u.y, y: -u.x }, sign);
             const e = { owner, a: add(p, mul(n, half)), b: add(q, mul(n, half)), u, n, length: len2, from };
             const last = edges[edges.length - 1];
-            if (last && dist(last.b, e.a) < EPS && Math.abs(cross2(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
+            if (last && dist(last.b, e.a) < EPS && Math.abs(cross22(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
               last.b = e.b;
               last.length += len2;
             } else edges.push(e);
@@ -16339,7 +16632,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         }
         if (edges.length > 1) {
           const first = edges[0], last = edges[edges.length - 1];
-          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist(last.b, first.a) < EPS && Math.abs(cross2(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
+          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist(last.b, first.a) < EPS && Math.abs(cross22(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
             edges.shift();
             last.b = first.b;
             last.length += first.length;
@@ -16349,14 +16642,14 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       }
       function matchEdges(a, b, slack = EPS) {
         if (a.owner === b.owner || dot(a.n, b.n) > -0.999999) return null;
-        const b0 = dot(sub2(b.a, a.a), a.u), b1 = dot(sub2(b.b, a.a), a.u);
+        const b0 = dot(sub22(b.a, a.a), a.u), b1 = dot(sub22(b.b, a.a), a.u);
         const lo = Math.max(0, Math.min(b0, b1)), hi = Math.min(a.length, Math.max(b0, b1));
         if (hi - lo + slack < MIN_SHARED) return null;
         const from = add(a.a, mul(a.u, lo)), to = add(a.a, mul(a.u, hi));
-        const error = Math.max(Math.abs(cross2(sub2(from, b.a), b.u)), Math.abs(cross2(sub2(to, b.a), b.u)));
+        const error = Math.max(Math.abs(cross22(sub22(from, b.a), b.u)), Math.abs(cross22(sub22(to, b.a), b.u)));
         if (error > COLLINEAR2 + EPS) return null;
         const clamp = (t) => Math.min(b.length, Math.max(0, t));
-        const t0 = clamp(dot(sub2(from, b.a), b.u)), t1 = clamp(dot(sub2(to, b.a), b.u));
+        const t0 = clamp(dot(sub22(from, b.a), b.u)), t1 = clamp(dot(sub22(to, b.a), b.u));
         return { from, to, error, cover: [[a.owner, a.from + lo, a.from + hi], [b.owner, b.from + Math.min(t0, t1), b.from + Math.max(t0, t1)]] };
       }
       function merged(length2, spans, gap22) {
@@ -16378,9 +16671,9 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       function chains(lines) {
         lines = lines.filter(([p, q]) => dist(p, q) > EPS).map(([p, q]) => [p, q]);
         const join = (a, b) => {
-          const len2 = dist(a[0], a[1]), u = mul(sub2(a[1], a[0]), 1 / len2);
-          if (Math.abs(cross2(sub2(b[0], a[0]), u)) > EPS || Math.abs(cross2(sub2(b[1], a[0]), u)) > EPS) return null;
-          const p = dot(sub2(b[0], a[0]), u), q = dot(sub2(b[1], a[0]), u);
+          const len2 = dist(a[0], a[1]), u = mul(sub22(a[1], a[0]), 1 / len2);
+          if (Math.abs(cross22(sub22(b[0], a[0]), u)) > EPS || Math.abs(cross22(sub22(b[1], a[0]), u)) > EPS) return null;
+          const p = dot(sub22(b[0], a[0]), u), q = dot(sub22(b[1], a[0]), u);
           if (Math.min(p, q) > len2 + EPS || Math.max(p, q) < -EPS) return null;
           return [add(a[0], mul(u, Math.min(p, q, 0))), add(a[0], mul(u, Math.max(p, q, len2)))];
         };
@@ -16396,11 +16689,11 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         }
         const splits = lines.map(() => [0, 1]);
         for (let i = 0; i < lines.length; i++) {
-          const a = lines[i], r = sub2(a[1], a[0]);
+          const a = lines[i], r = sub22(a[1], a[0]);
           for (let j = i + 1; j < lines.length; j++) {
-            const b = lines[j], s = sub2(b[1], b[0]), den = cross2(r, s);
+            const b = lines[j], s = sub22(b[1], b[0]), den = cross22(r, s);
             if (Math.abs(den) < 1e-12) continue;
-            const d = sub2(b[0], a[0]), t = cross2(d, s) / den, v = cross2(d, r) / den;
+            const d = sub22(b[0], a[0]), t = cross22(d, s) / den, v = cross22(d, r) / den;
             if (t >= -EPS && t <= 1 + EPS && v >= -EPS && v <= 1 + EPS) {
               splits[i].push(Math.min(1, Math.max(0, t)));
               splits[j].push(Math.min(1, Math.max(0, v)));
@@ -16419,7 +16712,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         lines.forEach((line, i) => {
           const ts = [...new Set(splits[i].sort((a, b) => a - b))].filter((t, k, all) => k === 0 || t - all[k - 1] >= 1e-12);
           for (let k = 1; k < ts.length; k++) {
-            const at2 = (t) => add(line[0], mul(sub2(line[1], line[0]), t));
+            const at2 = (t) => add(line[0], mul(sub22(line[1], line[0]), t));
             const n0 = node(at2(ts[k - 1])), n1 = node(at2(ts[k])), key = `${Math.min(n0, n1)},${Math.max(n0, n1)}`;
             if (n0 !== n1 && !unique.has(key)) {
               unique.add(key);
@@ -16549,7 +16842,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           if (!p.b) continue;
           const sweep = 4 * Math.atan(p.b), c = dist(p, q);
           if (c < EPS) continue;
-          const r = c / (2 * Math.abs(Math.sin(sweep / 2))), u = mul(sub2(q, p), 1 / c), left = { x: -u.y, y: u.x };
+          const r = c / (2 * Math.abs(Math.sin(sweep / 2))), u = mul(sub22(q, p), 1 / c), left = { x: -u.y, y: u.x };
           const centre = add(mul(add(p, q), 0.5), mul(left, c * (1 - p.b * p.b) / (4 * p.b)));
           const a0 = Math.atan2(p.y - centre.y, p.x - centre.x);
           const n = Math.max(1, Math.ceil(Math.abs(sweep) / (2 * Math.acos(Math.max(-1, 1 - sag / r)))));
@@ -16561,19 +16854,19 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return pts;
       }
       function pointSeg(p, [a, b]) {
-        const ab = sub2(b, a), len2 = dot(ab, ab), t = len2 > 0 ? Math.min(1, Math.max(0, dot(sub2(p, a), ab) / len2)) : 0;
+        const ab = sub22(b, a), len2 = dot(ab, ab), t = len2 > 0 ? Math.min(1, Math.max(0, dot(sub22(p, a), ab) / len2)) : 0;
         return dist(p, add(a, mul(ab, t)));
       }
       function segSeg(s, t) {
-        const [a, b] = s, [c, e] = t, r = sub2(b, a), q = sub2(e, c), den = cross2(r, q);
+        const [a, b] = s, [c, e] = t, r = sub22(b, a), q = sub22(e, c), den = cross22(r, q);
         if (Math.abs(den) > 1e-15) {
-          const w = sub2(c, a), u = cross2(w, q) / den, v = cross2(w, r) / den;
+          const w = sub22(c, a), u = cross22(w, q) / den, v = cross22(w, r) / den;
           if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return 0;
         }
         return Math.min(pointSeg(a, t), pointSeg(b, t), pointSeg(c, s), pointSeg(e, s));
       }
       function within2(s, c, r) {
-        const f = (t) => pointSeg(add(s[0], mul(sub2(s[1], s[0]), t)), c);
+        const f = (t) => pointSeg(add(s[0], mul(sub22(s[1], s[0]), t)), c);
         let lo = 0, hi = 1;
         for (let k = 0; k < 60; k++) {
           const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
@@ -16602,7 +16895,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           const s = matchEdges(a, b);
           if (!s) continue;
           const h = mul(a.n, k / 2);
-          onA.push([sub2(s.from, h), sub2(s.to, h)]);
+          onA.push([sub22(s.from, h), sub22(s.to, h)]);
           onB.push([add(s.from, h), add(s.to, h)]);
         }
         if (!onA.length) return false;
@@ -16618,7 +16911,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
               parts = parts.flatMap(([t0, t1]) => [[t0, Math.min(t1, w[0])], [Math.max(t0, w[1]), t1]]).filter(([t0, t1]) => t1 - t0 > 1e-9);
             }
             for (const [t0, t1] of parts) {
-              const piece = [add(s[0], mul(sub2(s[1], s[0]), t0)), add(s[0], mul(sub2(s[1], s[0]), t1))];
+              const piece = [add(s[0], mul(sub22(s[1], s[0]), t0)), add(s[0], mul(sub22(s[1], s[0]), t1))];
               for (const q of qs) if (segSeg(piece, q) < d - KERF_TOL) return false;
             }
           }
@@ -16626,7 +16919,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         };
         return clearOf(A, onA, B) && clearOf(B, onB, A);
       }
-      var kerfOf2, COLLINEAR2, MIN_SHARED, EPS, sub2, add, mul, dot, cross2, dist, pathLength, holesLength, KERF_TOL, segments;
+      var kerfOf2, COLLINEAR2, MIN_SHARED, EPS, sub22, add, mul, dot, cross22, dist, pathLength, holesLength, KERF_TOL, segments;
       var init_commonline2 = __esm2({
         "node_modules/nest-pack/src/commonline.js"() {
           init_check2();
@@ -16637,11 +16930,11 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           COLLINEAR2 = 0.01;
           MIN_SHARED = 10;
           EPS = 1e-8;
-          sub2 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+          sub22 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
           add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
           mul = (a, s) => ({ x: a.x * s, y: a.y * s });
           dot = (a, b) => a.x * b.x + a.y * b.y;
-          cross2 = (a, b) => a.x * b.y - a.y * b.x;
+          cross22 = (a, b) => a.x * b.y - a.y * b.x;
           dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
           pathLength = (path) => path.slice(1).reduce((s, p, i) => s + dist(path[i], p), 0);
           holesLength = (item) => item.holes.reduce((s, h) => s + pieceLengths(h).reduce((x, y) => x + y, 0), 0);
@@ -16835,19 +17128,19 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return best;
       }
       function overlaps2(A, B) {
-        const S2 = 1e5, { ClipType: ClipType22, PolyType: PolyType22, PolyFillType: PolyFillType22, JoinType: JoinType22, EndType: EndType22 } = ClipperLib2;
+        const S22 = 1e5, { ClipType: ClipType22, PolyType: PolyType22, PolyFillType: PolyFillType22, JoinType: JoinType22, EndType: EndType22 } = ClipperLib2;
         const path = (loop) => pieces2(loop).flatMap((piece) => {
           const n = piece.c ? Math.max(2, Math.ceil(Math.abs(piece.sweep) / (2 * Math.acos(Math.max(0, 1 - 5e-4 / piece.r))))) : 1;
           return Array.from({ length: n }, (_, k) => k ? at(piece, piece.a0 + piece.sweep * k / n) : piece.p);
-        }).map((p) => ({ X: Math.round(p.x * S2), Y: Math.round(p.y * S2) }));
+        }).map((p) => ({ X: Math.round(p.x * S22), Y: Math.round(p.y * S22) }));
         const c = new ClipperLib2.Clipper(), shared = new ClipperLib2.Paths(), left = new ClipperLib2.Paths();
         c.AddPaths([A.outline, ...A.holes].map(path), PolyType22.ptSubject, true);
         c.AddPaths([B.outline, ...B.holes].map(path), PolyType22.ptClip, true);
         c.Execute(ClipType22.ctIntersection, shared, PolyFillType22.pftNonZero, PolyFillType22.pftNonZero);
         if (!shared.length) return false;
-        const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
+        const o = new ClipperLib2.ClipperOffset(2, 0.25 * S22);
         o.AddPaths(shared, JoinType22.jtMiter, EndType22.etClosedPolygon);
-        o.Execute(left, -TOUCH * S2);
+        o.Execute(left, -TOUCH * S22);
         return left.length > 0;
       }
       function area2(loop) {
@@ -17528,7 +17821,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                   return null;
                 }
                 normal = _normalizeVector(normal);
-                var direction2 = {
+                var direction22 = {
                   x: -normal.y,
                   y: normal.x
                 };
@@ -17536,7 +17829,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                 var max = null;
                 var dotproduct = [];
                 for (var i = 0; i < polygon.length; i++) {
-                  var dot3 = polygon[i].x * direction2.x + polygon[i].y * direction2.y;
+                  var dot3 = polygon[i].x * direction22.x + polygon[i].y * direction22.y;
                   dotproduct.push(dot3);
                   if (min === null || dot3 < min) {
                     min = dot3;
@@ -17583,8 +17876,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                   x: right.x - minvertex.x,
                   y: right.y - minvertex.y
                 };
-                var dotleft = leftvector.x * direction2.x + leftvector.y * direction2.y;
-                var dotright = rightvector.x * direction2.x + rightvector.y * direction2.y;
+                var dotleft = leftvector.x * direction22.x + leftvector.y * direction22.y;
+                var dotright = rightvector.x * direction22.x + rightvector.y * direction22.y;
                 var scandirection = -1;
                 if (_almostEqual(dotleft, 0)) {
                   scandirection = 1;
@@ -17705,23 +17998,23 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                 }
                 return -(pdotnorm - s1dotnorm + (s1dotnorm - s2dotnorm) * (s1dot - pdot) / (s1dot - s2dot));
               },
-              segmentDistance: function(A, B, E, F, direction2) {
+              segmentDistance: function(A, B, E, F, direction22) {
                 var normal = {
-                  x: direction2.y,
-                  y: -direction2.x
+                  x: direction22.y,
+                  y: -direction22.x
                 };
                 var reverse = {
-                  x: -direction2.x,
-                  y: -direction2.y
+                  x: -direction22.x,
+                  y: -direction22.y
                 };
                 var dotA = A.x * normal.x + A.y * normal.y;
                 var dotB = B.x * normal.x + B.y * normal.y;
                 var dotE = E.x * normal.x + E.y * normal.y;
                 var dotF = F.x * normal.x + F.y * normal.y;
-                var crossA = A.x * direction2.x + A.y * direction2.y;
-                var crossB = B.x * direction2.x + B.y * direction2.y;
-                var crossE = E.x * direction2.x + E.y * direction2.y;
-                var crossF = F.x * direction2.x + F.y * direction2.y;
+                var crossA = A.x * direction22.x + A.y * direction22.y;
+                var crossB = B.x * direction22.x + B.y * direction22.y;
+                var crossE = E.x * direction22.x + E.y * direction22.y;
+                var crossF = F.x * direction22.x + F.y * direction22.y;
                 var crossABmin = Math.min(crossA, crossB);
                 var crossABmax = Math.max(crossA, crossB);
                 var crossEFmax = Math.max(crossE, crossF);
@@ -17758,7 +18051,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                   EFnorm.x /= EFnormlength;
                   EFnorm.y /= EFnormlength;
                   if (Math.abs(ABnorm.y * EFnorm.x - ABnorm.x * EFnorm.y) < TOL2 && ABnorm.y * EFnorm.y + ABnorm.x * EFnorm.x < 0) {
-                    var normdot = ABnorm.y * direction2.y + ABnorm.x * direction2.x;
+                    var normdot = ABnorm.y * direction22.y + ABnorm.x * direction22.x;
                     if (_almostEqual(normdot, 0, TOL2)) {
                       return null;
                     }
@@ -17802,9 +18095,9 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                   }
                 }
                 if (dotE > ABmin && dotE < ABmax) {
-                  var d = this.pointDistance(E, A, B, direction2);
+                  var d = this.pointDistance(E, A, B, direction22);
                   if (d !== null && _almostEqual(d, 0)) {
-                    var dF = this.pointDistance(F, A, B, direction2, true);
+                    var dF = this.pointDistance(F, A, B, direction22, true);
                     if (dF < 0 || _almostEqual(dF * overlap, 0)) {
                       d = null;
                     }
@@ -17814,9 +18107,9 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                   }
                 }
                 if (dotF > ABmin && dotF < ABmax) {
-                  var d = this.pointDistance(F, A, B, direction2);
+                  var d = this.pointDistance(F, A, B, direction22);
                   if (d !== null && _almostEqual(d, 0)) {
-                    var dE = this.pointDistance(E, A, B, direction2, true);
+                    var dE = this.pointDistance(E, A, B, direction22, true);
                     if (dE < 0 || _almostEqual(dE * overlap, 0)) {
                       d = null;
                     }
@@ -17830,7 +18123,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                 }
                 return Math.min.apply(Math, distances);
               },
-              polygonSlideDistance: function(A, B, direction2, ignoreNegative) {
+              polygonSlideDistance: function(A, B, direction22, ignoreNegative) {
                 var A1, A2, B1, B2, Aoffsetx, Aoffsety, Boffsetx, Boffsety;
                 Aoffsetx = A.offsetx || 0;
                 Aoffsety = A.offsety || 0;
@@ -17848,7 +18141,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                 var edgeB = B;
                 var distance = null;
                 var p, s1, s2, d;
-                var dir = _normalizeVector(direction2);
+                var dir = _normalizeVector(direction22);
                 var normal = {
                   x: dir.y,
                   y: -dir.x
@@ -17878,7 +18171,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                 return distance;
               },
               // project each point of B onto A in the given direction, and return the 
-              polygonProjectionDistance: function(A, B, direction2) {
+              polygonProjectionDistance: function(A, B, direction22) {
                 var Boffsetx = B.offsetx || 0;
                 var Boffsety = B.offsety || 0;
                 var Aoffsetx = A.offsetx || 0;
@@ -17902,10 +18195,10 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
                     p = { x: edgeB[i].x + Boffsetx, y: edgeB[i].y + Boffsety };
                     s1 = { x: edgeA[j].x + Aoffsetx, y: edgeA[j].y + Aoffsety };
                     s2 = { x: edgeA[j + 1].x + Aoffsetx, y: edgeA[j + 1].y + Aoffsety };
-                    if (Math.abs((s2.y - s1.y) * direction2.x - (s2.x - s1.x) * direction2.y) < TOL2) {
+                    if (Math.abs((s2.y - s1.y) * direction22.x - (s2.x - s1.x) * direction22.y) < TOL2) {
                       continue;
                     }
-                    d = this.pointDistance(p, s1, s2, direction2);
+                    d = this.pointDistance(p, s1, s2, direction22);
                     if (d !== null && (minprojection === null || d < minprojection)) {
                       minprojection = d;
                       minp = p;
@@ -18680,6 +18973,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       init_packer2();
       init_zones2();
       init_turn2();
+      var TITLE2 = 34;
       init_clipper2();
       init_check2();
       init_format2();
@@ -18701,7 +18995,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       var dot2 = (a, b) => a.x * b.x + a.y * b.y;
       var cross4 = (a, b) => a.x * b.y - a.y * b.x;
       var len = (a) => Math.hypot(a.x, a.y);
-      var unit2 = (a) => mul2(a, 1 / len(a));
+      var unit22 = (a) => mul2(a, 1 / len(a));
       function offsetLoop2(flat, d, hole = false) {
         const poly = loopPolygon2(flat, { tol: FLAT, keepArcs: true, hole }).filter((p, i, all) => {
           const q = all[(i + 1) % all.length];
@@ -18722,11 +19016,11 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       }
       function tangents(pc) {
         if (!pc.c) {
-          const t = unit2(sub3(pc.q, pc.p));
+          const t = unit22(sub3(pc.q, pc.p));
           return [t, t];
         }
         const at2 = (p) => {
-          const u = unit2(sub3(p, pc.c));
+          const u = unit22(sub3(p, pc.c));
           return pc.sweep > 0 ? { x: -u.y, y: u.x } : { x: u.y, y: -u.x };
         };
         return [at2(pc.p), at2(pc.q)];
@@ -18739,7 +19033,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
           found = [add2(A.a, mul2(t, cross4(sub3(B.a, A.a), u) / den))];
         } else if (!A.c || !B.c) {
           const L = A.c ? B : A, C = A.c ? A : B;
-          const t = unit2(sub3(L.b, L.a)), f = sub3(L.a, C.c);
+          const t = unit22(sub3(L.b, L.a)), f = sub3(L.a, C.c);
           const bq = dot2(f, t), cq = dot2(f, f) - C.r * C.r, disc = bq * bq - cq;
           if (disc < 0) return null;
           const s = Math.sqrt(disc);
@@ -18754,7 +19048,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         found.sort((p, q) => len(sub3(p, v)) - len(sub3(q, v)));
         return found[0];
       }
-      function turned2(c, a, b, ccw) {
+      function turned22(c, a, b, ccw) {
         let t = Math.atan2(cross4(sub3(a, c), sub3(b, c)), dot2(sub3(a, c), sub3(b, c)));
         if (!ccw) t = -t;
         if (t < 0) t += 2 * Math.PI;
@@ -18808,7 +19102,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             const along = dot2(sub3(m.b, m.a), m.t0);
             if (along <= EPS2 || along > m.len + m.grow + 1e-6) return null;
           } else {
-            const t = turned2(m.c, m.a, m.b, m.ccw);
+            const t = turned22(m.c, m.a, m.b, m.ccw);
             if (Math.abs(t) <= EPS2 || Math.abs(t) > Math.abs(m.sweep) + 1e-6) return null;
             b = Math.tan(t / 4);
           }
@@ -18821,7 +19115,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         });
       }
       function clipperOffset(poly, d, hole) {
-        const S2 = 1e5;
+        const S22 = 1e5;
         const path = pieces2(poly).flatMap((pc) => {
           if (!pc.c) return [pc.p];
           const k = Math.max(2, Math.ceil(Math.abs(pc.sweep) / (2 * Math.acos(Math.max(0, 1 - CHORD / pc.r)))));
@@ -18829,14 +19123,14 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
             const a = pc.a0 + pc.sweep * i / k;
             return { x: pc.c.x + pc.r * Math.cos(a), y: pc.c.y + pc.r * Math.sin(a) };
           });
-        }).map((p) => ({ X: Math.round(p.x * S2), Y: Math.round(p.y * S2) }));
+        }).map((p) => ({ X: Math.round(p.x * S22), Y: Math.round(p.y * S22) }));
         if (!ClipperLib2.Clipper.Orientation(path)) path.reverse();
-        const o = new ClipperLib2.ClipperOffset(2, CHORD * S2), res = new ClipperLib2.Paths();
+        const o = new ClipperLib2.ClipperOffset(2, CHORD * S22), res = new ClipperLib2.Paths();
         o.AddPath(path, ClipperLib2.JoinType.jtRound, ClipperLib2.EndType.etClosedPolygon);
-        o.Execute(res, (hole ? -d : d) * S2);
-        return ClipperLib2.Clipper.CleanPolygons(res, 1e-4 * S2).filter((r) => r.length > 2).map((r) => ({
-          area: ClipperLib2.Clipper.Area(r) / (S2 * S2),
-          loop: r.map((p) => ({ x: p.X / S2, y: p.Y / S2, b: 0 }))
+        o.Execute(res, (hole ? -d : d) * S22);
+        return ClipperLib2.Clipper.CleanPolygons(res, 1e-4 * S22).filter((r) => r.length > 2).map((r) => ({
+          area: ClipperLib2.Clipper.Area(r) / (S22 * S22),
+          loop: r.map((p) => ({ x: p.X / S22, y: p.Y / S22, b: 0 }))
         }));
       }
       var DXF_LAYERS2 = { outside: "CUT-OUTSIDE", inside: "CUT-INSIDE", common: "COMMON", sheet: "SHEET", zones: "NO-GO", labels: "LABEL" };
@@ -19530,11 +19824,20 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         ];
       }
       init_commonline2();
-      var COLOURS = ["#f4a259", "#5b8e7d", "#8cb369", "#bc4b51", "#6a8eae", "#c39bd3"];
-      var GAP = 0.08;
-      var TOLERANCE = 0.1;
-      var MAX_POINTS = 15e4;
-      function loopPoints(loop, tol = TOLERANCE) {
+      init_turn2();
+      init_zones2();
+      var COLOURS2 = [
+        { fill: "accent", fillOpacity: 0.35 },
+        { fill: "#60a5fa", fillOpacity: 0.35 },
+        { fill: "#4ade80", fillOpacity: 0.32 },
+        { fill: "#fbbf24", fillOpacity: 0.32 },
+        { fill: "#c084fc", fillOpacity: 0.32 },
+        { fill: "#2dd4bf", fillOpacity: 0.32 }
+      ];
+      var MIDDLE2 = 0.375;
+      var TOLERANCE2 = 0.1;
+      var MAX_POINTS2 = 15e4;
+      function loopPoints2(loop, tol = TOLERANCE2) {
         const pts = [];
         for (let i = 0; i < loop.length; i++) {
           const a = loop[i], z = loop[(i + 1) % loop.length];
@@ -19558,7 +19861,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         }
         return pts;
       }
-      function simplify(pts, tol) {
+      function simplify2(pts, tol) {
         const n = pts.length / 2;
         if (n <= 4) return pts;
         const x = (i) => pts[2 * (i % n)], y = (i) => pts[2 * (i % n) + 1];
@@ -19590,7 +19893,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         for (let i = 0; i < n; i++) if (keep[i]) out.push(x(i), y(i));
         return out;
       }
-      var sizeOf = (pts) => {
+      var sizeOf2 = (pts) => {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (let i = 0; i < pts.length; i += 2) {
           x0 = Math.min(x0, pts[i]);
@@ -19600,60 +19903,61 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         }
         return Math.max(x1 - x0, y1 - y0);
       };
-      function outlinesOf(placed, max) {
-        const fine2 = placed.map((c) => ({ c, outline: loopPoints(c.outline), holes: (c.holes ?? []).map((h) => loopPoints(h)) }));
-        for (let tol = TOLERANCE; ; tol *= 2) {
+      function outlinesOf2(placed, max) {
+        const fine2 = placed.map((c) => ({ c, outline: loopPoints2(c.outline), holes: (c.holes ?? []).map((h) => loopPoints2(h)) }));
+        for (let tol = TOLERANCE2; ; tol *= 2) {
           let points = 0;
           const count2 = (pts) => (points += pts.length / 2, pts);
           const parts = fine2.map(({ c, outline, holes }) => ({
             c,
-            outline: count2(simplify(outline, tol)),
-            holes: holes.filter((h) => tol === TOLERANCE || sizeOf(h) > 4 * tol).map((h) => count2(simplify(h, tol)))
+            outline: count2(simplify2(outline, tol)),
+            holes: holes.filter((h) => tol === TOLERANCE2 || sizeOf2(h) > 4 * tol).map((h) => count2(simplify2(h, tol)))
           }));
           if (points <= max || tol > 1e3) return parts;
         }
       }
-      function drawingOf(data2, placed, sheets, maxPoints = MAX_POINTS) {
+      function drawingOf2(data2, placed, sheets, maxPoints = MAX_POINTS2) {
+        if (isTall2(data2)) return drawingOf2(turnData2(data2), placedTurned2(placed, data2), sheets, maxPoints);
         const { width: W2, height: H, margin: M } = data2.settings.sheet;
-        const lying = H > W2;
-        const dw = lying ? H : W2, dh = lying ? W2 : H;
-        const turn = lying ? (x, y) => [y, W2 - x] : (x, y) => [x, y];
+        const count2 = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
         const shapes = [];
-        const pitch = dh * (1 + GAP);
-        const at2 = (s) => -s * pitch;
-        const flat = (pts, s) => {
-          const out = [];
-          for (let i = 0; i < pts.length; i += 2) {
-            const [x, y] = turn(pts[i], pts[i + 1]);
-            out.push(round(x), round(y + at2(s)));
-          }
-          return out;
-        };
-        const kinds = new Map(data2.parts.map((p, i) => [p.id, { colour: COLOURS[i % COLOURS.length], copies: p.copies }]));
-        for (let s = 0; s < sheets; s++) {
-          shapes.push({ kind: "rect", x: 0, y: at2(s), w: dw, h: dh, stroke: "border", fill: "panel" });
-          if (M > 0) shapes.push({ kind: "rect", x: M, y: at2(s) + M, w: dw - 2 * M, h: dh - 2 * M, stroke: "dim", dashed: true });
-          shapes.push({ kind: "text", x: 0, y: at2(s) + dh + dh * GAP * 0.25, text: `Sheet ${s + 1}`, size: Math.max(dh * GAP * 0.5, 1) });
+        const flat = (pts) => pts.map(round2);
+        const inUnits = { scale: true };
+        for (let page = 0; page < count2; page++) {
+          shapes.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE2, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
+          shapes.push({ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, ...inUnits, page });
+          shapes.push({ kind: "rect", x: M, y: M, w: Math.max(0, W2 - 2 * M), h: Math.max(0, H - 2 * M), stroke: "line", dashed: 6, ...inUnits, page });
+          const [zone, ...more] = zoneLoops2(data2, page).map((loop) => flat(loop.flatMap((p) => [p.x, p.y])));
+          if (zone) shapes.push({ kind: "polygon", points: zone, holes: more, fill: "text", fillOpacity: 0.15, label: "No-go zone", page });
         }
-        for (const { c, outline, holes } of outlinesOf(placed, maxPoints)) {
-          const { colour, copies } = kinds.get(c.id);
+        const kinds = new Map(data2.parts.map((p, i) => [p.id, i % COLOURS2.length]));
+        for (const { c, outline, holes } of outlinesOf2(placed, maxPoints)) {
           shapes.push({
             kind: "polygon",
-            points: flat(outline, c.sheet),
-            holes: holes.map((h) => flat(h, c.sheet)),
-            fill: colour,
+            points: flat(outline),
+            holes: holes.map(flat),
+            ...COLOURS2[kinds.get(c.id)],
             stroke: "text",
-            label: `Part ${c.id}${copies > 1 ? `, copy ${c.copy + 1}` : ""}`
+            strokeOpacity: 0.6,
+            width: 1.2,
+            ...inUnits,
+            label: `${c.id}, copy ${c.copy}, ${round2(c.angle)}\xB0${c.flip ? ", turned over" : ""}`,
+            page: c.sheet
           });
+          const { x0, x1, y0, y1 } = c.box;
+          const id = String(c.id);
+          const size = Math.min(24, (y1 - y0) * 0.3, (x1 - x0) * 1.6 / Math.max(id.length, 1));
+          if (size >= 9)
+            shapes.push({ kind: "text", x: round2((x0 + x1) / 2), y: round2((y0 + y1) / 2 + size * (MIDDLE2 - 0.35)), text: id, size: round2(size), page: c.sheet });
         }
-        return { shapes, view: [0, at2(Math.max(sheets, 1) - 1), dw, (Math.max(sheets, 1) - 1) * pitch + dh] };
+        return { shapes, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE2 + H + 8]), zoom: false };
       }
-      var round = (v) => Math.round(v * 100) / 100;
+      var round2 = (v) => Math.round(v * 100) / 100;
       var data = null;
       function check({ layout, sheets }) {
         const { problems, placed, missing } = checkLayout2(data, layout);
         if (problems.length) return { problems };
-        return { problems, placed: placed.length, missing, use: lastSheetUse2(data, placed), drawing: drawingOf(data, placed, sheets) };
+        return { problems, placed: placed.length, missing, use: lastSheetUse2(data, placed), drawing: drawingOf2(data, placed, sheets) };
       }
       self.onmessage = ({ data: m }) => {
         if (m.type === "job") {
@@ -19674,7 +19978,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
   // src/main.js
   var KEY = keys.find((k) => k.id === "nest").default;
   var sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
-  var SHEET_LAYOUT_REF = sheetLayoutRef("8e4fb6c30ba01633b0fac869");
+  var SHEET_LAYOUT_REF = sheetLayoutRef("250ce61dd52d8d20a03ae2b0");
   var SHEET_LAYOUT_OLDER = sheetLayoutRef("7f27235ec38971792cdf279d");
   var SHEET_LAYOUT_NAME = "Sheet layout";
   var INSERT_WAIT = 3e4;
@@ -19780,30 +20084,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
     const sheets = sheetsOnOffer(settings.ownSheet);
     const sheet = sheets.find((s) => s.id === values.sheet) ?? sheets[0];
     const every = result2.parts.length === 1 || values.parts === "all";
-    const spacing = spacingOf(values.spacing);
-    const job = { every, thickness: result2.thickness, parts: result2.parts, sheet };
-    if (spacing) return insert({ ...job, spacingExpr: spacing.expr });
-    const card = await frcshaper.ui.card({
-      title: "Nest: spacing",
-      body: `The distance between parts, at most ${length(MAX_CUSTOM_SPACING, units)}.`,
-      fields: [{ id: "spacing", type: "number", label: "Spacing", unit: "mm", value: 10, min: 0, max: MAX_CUSTOM_SPACING }],
-      buttons: [
-        {
-          id: "nest",
-          label: "Nest",
-          key: "Enter",
-          onClick: async (v) => {
-            const mm = Number(v.spacing);
-            if (!(mm >= 0 && mm <= MAX_CUSTOM_SPACING)) {
-              await frcshaper.ui.note(`The spacing must be 0 to ${length(MAX_CUSTOM_SPACING, units)}.`);
-              return;
-            }
-            await card.close();
-            await insert({ ...job, spacingExpr: lengthExpr(mm) });
-          }
-        }
-      ]
-    });
+    const spacing = spacingOf(values.spacing) ?? spacingOf(defaultSpacing(units));
+    return insert({ every, thickness: result2.thickness, parts: result2.parts, sheet, spacingExpr: spacing.expr });
   }
   function sheetLayoutRefs() {
     const own = String(settings.linkedRef ?? "").trim();
@@ -19830,12 +20112,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       return;
     }
     featuresRead = null;
-    const state = await waitForExport(feature, INSERT_WAIT);
-    const name = sheetLabel(sheet, units);
-    await openWindow({
-      prefer: feature,
-      message: state.kind === "ok" ? `Added Sheet layout (${name}). Press Apply in Nest once you like the layout.` : "Added Sheet layout, but it doesn't list any parts yet. The Nest window explains why."
-    });
+    await waitForExport(feature, INSERT_WAIT);
+    await openWindow({ prefer: feature });
   }
   async function waitForExport(feature, ms) {
     const until = Date.now() + ms;
@@ -19888,6 +20166,10 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
     // why the run ended: a key of L.ENDED
     stopReason: null,
     result: "",
+    dxfNote: "",
+    // why the DXF couldn't be made
+    emptying: false,
+    // Lay out again is emptying the feature's layout
     applying: false,
     applied: null,
     // the `shown` last applied
@@ -19896,11 +20178,12 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
   var nameOf = (handle) => W.features.find((f) => f.handle === handle)?.name ?? "Sheet layout";
   var checker = createChecker({ start: () => frcshaper.compute.worker(checkWorker), log: (...a) => frcshaper.log(...a) });
   var NO_DRAWING = { shapes: [] };
+  var emptySheet = NO_DRAWING;
   var nestWindow = createWindow({
     ui: frcshaper.ui,
     text: spec,
     pieces: {
-      drawing: () => ({ key: `${W.shownId}`, value: W.shown?.drawing ?? NO_DRAWING }),
+      drawing: () => ({ key: `${W.runId} ${W.shownId}`, value: W.shown?.drawing ?? (W.data ? emptySheet : NO_DRAWING) }),
       sections: () => ({ key: W.note ? "note" : `${W.runId} ${W.shownId}`, value: sections() })
     },
     empty: { drawing: NO_DRAWING, sections: [] },
@@ -19917,6 +20200,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
   function show(layout) {
     W.shown = layout;
     W.shownId++;
+    W.dxfNote = "";
   }
   async function readAll() {
     featuresRead = null;
@@ -19930,7 +20214,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       W.readFailed = true;
     }
   }
-  async function openWindow({ prefer = null, message = "", within: opening = null } = {}) {
+  async function openWindow({ prefer = null, within: opening = null } = {}) {
     const ctx = await frcshaper.context();
     units = ctx.units;
     await readAll();
@@ -19938,7 +20222,6 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
     W.tabId = ctx.tabId;
     const has = (h) => W.features.some((f) => f.handle === h);
     W.current = has(prefer) ? prefer : has(W.current) ? W.current : (W.features.find((f) => W.reads.get(f.handle)?.kind === "ok") ?? W.features[0])?.handle ?? null;
-    W.result = message;
     startForCurrent();
     await nestWindow.open();
   }
@@ -19946,6 +20229,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
     const name = nameOf(W.current);
     const state = W.reads.get(W.current);
     W.note = null;
+    const mine = W.data && W.runFor === W.current;
+    if (mine && !W.readFailed && (W.shown || W.run && !W.ended) && (state?.kind === "laidOut" || state?.kind === "ok" && state.text === W.text)) return;
     if (W.readFailed) W.note = { text: `Couldn't read ${name} from Onshape. Press \u21BB to read it again.` };
     else if (!W.current) W.note = { text: "Add a Sheet layout feature to this Part Studio, then press \u21BB." };
     else if (state.kind === "building") W.note = { text: `Onshape is still building ${name}. Press \u21BB in a moment.` };
@@ -19957,7 +20242,6 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       clearRun();
       return;
     }
-    if (W.text === state.text && W.runFor === W.current && W.run && !W.ended) return;
     const parsed = parseExport(withPartsInHoles(state.text, settings.partsInHoles !== false));
     if (parsed.error) {
       stopRun("stopped");
@@ -19967,6 +20251,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
     }
     W.text = state.text;
     W.data = parsed.data;
+    emptySheet = drawingOf(parsed.data, [], 1);
     W.runFor = W.current;
     startRun(state.text);
   }
@@ -19976,12 +20261,14 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
     });
     clearInterval(W.timer);
     W.run = W.text = W.data = W.runFor = W.timer = W.ended = W.problem = W.applied = null;
+    W.result = "";
     show(null);
   }
   function startRun(seed) {
     stopRun("stopped");
     const id = ++W.runId;
     Object.assign(W, { problem: null, tries: 0, started: Date.now(), took: null, ended: null, stopReason: null, applied: null });
+    W.result = W.applying ? "Applying\u2026" : "";
     show(null);
     checker.begin(W.data, gotChecked);
     const bytes2 = engineBytes();
@@ -20040,56 +20327,61 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
   }
   var BETTER = "A better layout came in. Apply again to use it.";
   function spec(refused) {
-    const buttons = [];
-    const lines = [];
+    const buttons = [], fields = [], rows = [];
     const shown = W.shown;
+    const small = (text) => text && rows.push({ kind: "text", text, small: true });
+    if (W.features.length >= 2) {
+      fields.push({
+        id: "feature",
+        type: "pick",
+        label: "Sheet layout feature",
+        value: W.current,
+        options: W.features.map((f) => ({ id: f.handle, label: f.name })),
+        keepsEnter: true
+        // (Enter there picks the feature)
+      });
+      rows.push({ kind: "field", id: "feature" });
+    }
     if (W.note) {
-      lines.push(W.note.text);
-      if (W.result) lines.push(W.result);
-      if (W.note.relayout) buttons.push({ id: "relayout", label: "Lay out again", onClick: () => relayout() });
+      rows.push({ kind: "text", text: W.result || W.note.text, tone: "dim" });
+      if (W.note.relayout) {
+        buttons.push({ id: "relayout", label: "Lay out again", main: false, disabled: W.emptying, onClick: () => relayout() });
+        rows.push({ kind: "buttons", buttons: ["relayout"], wide: true });
+      }
     } else {
       const ended = !!W.ended && !checker.checking;
-      lines.push(headline({ placedCount: shown?.placed, total: totalCopies(W.data), sheets: shown?.sheets ?? 0, ended }));
       const status = statusLine({ use: shown?.use, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
-      lines.push(W.ended ? `${status} ${ENDED[W.ended]}` : status);
-      if (W.problem) lines.push(`${shown ? "A newer layout isn't shown" : "The layout can't be used"}: ${W.problem}`);
-      if (W.result) lines.push(W.result);
-      if (refused.drawing) lines.push("The drawing couldn't be shown here. The layout is fine: Apply and Download DXF work.");
-      if (refused.sections) lines.push("Debug couldn't be shown here. Copy input and Copy output still copy it.");
-      if (shown) lines.push(...missingLines(shown.missing, shown.tooBig));
-      buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown, onClick: () => apply() });
+      buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown || W.applying, onClick: () => apply() });
       const stop = () => {
         stopRun("stopped");
         return render({ now: true });
       };
+      const again = () => {
+        startRun(`${W.text}${Date.now()}`);
+        return render({ now: true });
+      };
       if (!W.ended) buttons.push({ id: "stop", label: "Stop", onClick: stop });
-      else
-        buttons.push({
-          id: "again",
-          label: "Lay out again",
-          onClick: () => {
-            W.result = "";
-            startRun(`${W.text}${Date.now()}`);
-            return render({ now: true });
-          }
-        });
+      else buttons.push({ id: "again", label: "Lay out again", onClick: again });
       buttons.push({ id: "dxf", label: "Download DXF", disabled: !shown, onClick: () => downloadDxf() });
-      buttons.push({ id: "copyInput", label: "Copy input", onClick: () => frcshaper.ui.copy(W.text ?? "") });
-      buttons.push({ id: "copyOutput", label: "Copy output", disabled: !shown, onClick: () => frcshaper.ui.copy(W.shown?.text ?? "") });
-    }
-    const fields = [];
-    if (W.features.length >= 2)
-      fields.push({
-        id: "feature",
-        type: "pick",
-        label: "Sheet layout",
-        value: W.current,
-        options: W.features.map((f) => ({ id: f.handle, label: f.name }))
+      rows.push({
+        kind: "head",
+        title: headline({ placedCount: shown?.placed, total: totalCopies(W.data), sheets: shown?.sheets ?? 0, ended }),
+        text: W.ended ? `${status} ${ENDED[W.ended]}` : status,
+        buttons: [W.ended ? "again" : "stop", "apply"]
       });
+      if (W.problem) small(`${shown ? "A newer layout isn't shown" : "The layout can't be used"}: ${W.problem}`);
+      small(W.result);
+      if (refused.drawing) small("The drawing couldn't be shown here. The layout is fine: Apply and Download DXF work.");
+      if (refused.sections) small("Debug couldn't be shown here.");
+      if (shown?.missing.length) rows.push({ kind: "list", items: missingLines(shown.missing, shown.tooBig), tone: "warn" });
+      rows.push({ kind: "drawing" });
+      rows.push({ kind: "buttons", buttons: ["dxf"], text: W.dxfNote, tone: "warn" });
+      rows.push({ kind: "section", id: "debug" });
+    }
     return {
       title: "Nest",
       titleButtons: [{ id: "read", label: "\u21BB", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) }],
-      body: fitBody(lines),
+      rows,
       fields,
       buttons,
       onChange: (values) => {
@@ -20105,8 +20397,14 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
   function sections() {
     if (W.note) return [];
     return [
-      { id: "input", title: "Debug: input (the export)", body: debugText(W.text ?? "", "Copy input") },
-      { id: "output", title: "Debug: output (the best layout so far)", body: W.shown ? debugText(W.shown.text, "Copy output") : "No layout yet." }
+      {
+        id: "debug",
+        title: "Debug",
+        boxes: [
+          { label: "Input (the export)", text: W.text ?? "" },
+          { label: "Output (the best layout so far)", text: W.shown?.text ?? "" }
+        ]
+      }
     ];
   }
   function result(text) {
@@ -20152,6 +20450,7 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
   async function relayout() {
     const feature = W.current;
     const opening = nestWindow.opening;
+    W.emptying = true;
     await result(`Emptying ${nameOf(feature)}'s layout, so it lists its parts again\u2026`);
     try {
       await frcshaper.nameStep("Nest");
@@ -20159,8 +20458,11 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
         return await result("Onshape is still saving. Press \u21BB in a moment.");
     } catch (e) {
       return await result(dialogOpen(e) ? "Close the open dialog or sketch in Onshape, then try again." : `Couldn't empty the layout: ${why(e)}`);
+    } finally {
+      W.emptying = false;
     }
     await waitForExport(feature, INSERT_WAIT);
+    W.result = "";
     await openWindow({ prefer: feature, within: opening });
   }
   async function downloadDxf() {
@@ -20172,7 +20474,8 @@ ${text.slice(0, DEBUG_SHOWN)}\u2026`;
       await frcshaper.files.save(name, text);
       frcshaper.track("dxf");
     } catch (e) {
-      await result(`Couldn't make the DXF: ${why(e)}`);
+      W.dxfNote = `Couldn't make the DXF: ${why(e)}`;
+      await render({ now: true });
     }
   }
   (async () => {

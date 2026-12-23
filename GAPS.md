@@ -9,10 +9,6 @@ what Nest assumes. None of these is worked around with anything undocumented.
 | --- | --- | --- |
 | A feature's warning or error text. `ps.update`, `ps.status` and `ps.features` give only `"warning"` or `"error"`. | Part Studio; reference: ps | "Applied, with a warning: Sheet layout shows it in the feature list." |
 | Which key the person has set. They can change a mod's key, and the mod only gets its `id`. | Keys and commands; The manifest | Messages name the default from `mod.json`. |
-| Enter that leaves a drop-down alone. A window's `key: "Enter"` presses the button "even while a `pick` field has the keyboard". | Cards, panels and notes: Windows | Enter applies there too, where picking a feature with it would be expected. |
-| A typed length in a pill ("Custom…"). | Prompt lines: Pills | A card asks for it. |
-| Keeping the window's place from one opening to the next. `update` keeps it; for a new `ui.window` nothing is said. | Cards, panels and notes: Windows | It opens where FRCShaper puts it. |
-| Buttons beside a section's text. | Cards, panels and notes: Sections | Copy input and Copy output are with the window's buttons. |
 
 ## Not said
 

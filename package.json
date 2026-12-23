@@ -1,11 +1,16 @@
 {
   "name": "nest-frcshaper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "description": "Nest, an FRCShaper mod: build and tests (the mod itself is mod.json and main.js).",
-  "files": ["main.js", "mod.json", "THIRD-PARTY.md", "GAPS.md"],
+  "files": [
+    "main.js",
+    "mod.json",
+    "THIRD-PARTY.md",
+    "GAPS.md"
+  ],
   "engines": {
     "node": ">=20"
   },
