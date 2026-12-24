@@ -9,8 +9,7 @@ const PERMISSIONS = new Set(["selection", "prompts", "insert", "mate", "rename",
 
 test("the manifest's fields", () => {
   const part = /^[a-z0-9][a-z0-9-]{1,31}$/;
-  const [prefix, name, ...rest] = m.id.split(".");
-  assert.ok(part.test(prefix) && part.test(name) && rest.length === 0, "id is prefix.name");
+  assert.match(m.id, part, "id is a short name");
   assert.ok(m.name.length <= 60);
   assert.match(m.version, /^\d+\.\d+\.\d+$/);
   assert.equal(m.apiVersion, 1);
@@ -43,7 +42,7 @@ test("keys: at most 10, each with a modifier", () => {
 });
 
 test("what is Nest's: its id, name and version; the setting ids, which people's saved choices are kept by", () => {
-  assert.deepEqual([m.id, m.name, m.version], ["frcshaper.nest", "Nest", "0.2.2"]);
+  assert.deepEqual([m.id, m.name, m.version], ["nest", "Nest", "0.2.3"]);
   const ids = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "featureLimit", "noOriginCube", "linkedRef"];
   assert.deepEqual(m.settings.map((s) => s.id).sort(), ids.sort());
 });
@@ -59,7 +58,10 @@ test("the key is named the same wherever it is written", () => {
 test("main.js is within the 4 MB a mod's code and icon may be, and readable", () => {
   const url = new URL("../main.js", import.meta.url);
   assert.ok(statSync(url).size < 4 * 1024 * 1024);
-  assert.ok(!readFileSync(url, "utf8").includes("/home/"));
+  const code = readFileSync(url, "utf8");
+  assert.ok(!code.includes("/home/"));
+  // the gallery refuses code that looks minified (build.mjs's lineLimit)
+  assert.equal(code.split("\n").filter((l) => l.length > 500).length, 0, "lines over 500 characters");
 });
 
 test("package.json and its lockfile have the mod's version", () => {

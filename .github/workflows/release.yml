@@ -1,0 +1,33 @@
+# A pushed version tag (v0.2.3) is built and tested, and becomes a release with nest.zip, ready for
+# https://www.frcshaper.org/develop/publish
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The tag is mod.json's version
+        run: test "$TAG" = "v$(node -p 'require("./mod.json").version')"
+      - run: npm ci
+      - run: npm run build
+      - name: The committed main.js is this build
+        run: git diff --exit-code --stat -- main.js
+      - run: npm test
+      - run: npm run zip
+      - name: Release, with the tag's message as its notes
+        run: |
+          # (checkout leaves an annotated tag without its message)
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          gh release create "$TAG" nest.zip --verify-tag --title "Nest ${TAG#v}" --notes-from-tag

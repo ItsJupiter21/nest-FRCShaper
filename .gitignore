@@ -1,3 +1,5 @@
 node_modules/
 # written by build.mjs: the two workers, bundled
 src/gen/
+# written by npm run zip: the upload for the mod gallery
+nest.zip

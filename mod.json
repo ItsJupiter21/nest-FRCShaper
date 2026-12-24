@@ -1,7 +1,7 @@
 {
-  "id": "frcshaper.nest",
+  "id": "nest",
   "name": "Nest",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "apiVersion": 1,
   "description": "Lays flat parts out on sheets in a Part Studio: a line on flat parts adds Sheet layout, and Shift+M opens Nest, which packs them with nest-pack and applies the layout.",
   "league": [

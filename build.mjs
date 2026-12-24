@@ -34,6 +34,8 @@ const common = {
   absWorkingDir: here,
   bundle: true,
   minify: false,
+  // (nest-pack's vendored clipper.js has very long lines, and the gallery refuses code that looks minified)
+  lineLimit: 200,
   write: false,
   format: "iife",
   platform: "browser",
@@ -63,7 +65,7 @@ const mod = await build({
     js:
       `// Nest: an FRCShaper mod. Built by build.mjs from src/ (the sources, for review) and nest-pack ${version}\n` +
       `// (https://github.com/ItsJupiter21/nest-pack, MIT; its engine sparrow MIT, jagua-rs MPL-2.0: see THIRD-PARTY.md),\n` +
-      `// bundled with esbuild, not minified. The one long line is the engine's WebAssembly, as nest-pack ships it (base64).\n`,
+      `// bundled with esbuild, not minified. The long string is the engine's WebAssembly, as nest-pack ships it (base64).\n`,
   },
 });
 writeFileSync(join(here, "main.js"), mod.outputFiles[0].text);

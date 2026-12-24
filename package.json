@@ -1,6 +1,6 @@
 {
   "name": "nest-frcshaper",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -16,6 +16,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "zip": "rm -f nest.zip && zip -qr nest.zip mod.json main.js README.md src -x 'src/gen/*'",
     "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {

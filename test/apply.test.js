@@ -29,7 +29,8 @@ test("Enter on the line inserts Sheet layout (one Ctrl+Z, named Nest), opens Nes
   assert.deepEqual(world.stepNames, ["Nest", "Nest"]);
   assert.deepEqual(world.tracked, { apply: 1 });
   await until(() => /Stopped at Apply\./.test(body(world)), 5000, "the run to end");
-  assert.match(body(world), /\nApplied\.(\n|$)/);
+  // (a better layout may come in while Apply writes this one: check-worker.test.js)
+  assert.match(body(world), /\nApplied\.( A better layout came in\. Apply again to use it\.)?(\n|$)/);
   assert.ok(buttons(world).includes("again"));
 });
 
