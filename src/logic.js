@@ -43,11 +43,13 @@ export function placeAllows(features, { featureLimit = "under10", noOriginCube =
 
 /**
  * What the line says for the picked parts, from their outlines: { ok, thickness, parts } or { ok: false, why }.
- * `picks`: [{ part, name, outline }] (outline null: geometry.outline refused it).
+ * `picks`: [{ part, name, outline }] (outline null: geometry.outline says it is no plate; { unread }: it couldn't be read).
  */
 export function judgePicks(picks, units) {
   if (picks.length > MAX_PICKS)
     return { ok: false, why: `Can't nest these: Nest takes up to ${MAX_PICKS} parts at a time, and ${picks.length} are picked.` };
+  const unread = picks.find((p) => p.outline?.unread);
+  if (unread) return { ok: false, why: `couldn't read ${unread.name || "this part"}'s shape (${unread.outline.unread})` };
   for (const p of picks) if (!isFlat(p.outline)) return { ok: false, why: `${p.name || "This part"} isn't flat` };
   const t = picks[0].outline.thickness;
   if (picks.some((p) => Math.abs(p.outline.thickness - t) > SAME_THICKNESS)) return { ok: false, why: "the parts aren't all the same thickness" };

@@ -69,8 +69,29 @@ function features() {
 // geometry.outline per part handle (handles last for the page), forgotten when features change
 const outlines = new Map();
 function outlineOf(part) {
-  if (!outlines.has(part)) outlines.set(part, frcshaper.geometry.outline(part).catch(() => null));
+  if (!outlines.has(part)) {
+    const read = readOutline(part).then((o) => {
+      // (a shape that couldn't be read is asked for again the next time)
+      if (o?.unread && outlines.get(part) === read) outlines.delete(part);
+      return o;
+    });
+    outlines.set(part, read);
+  }
   return outlines.get(part);
+}
+/** The outline; null for a part that isn't a plate; { unread: why } when its shape couldn't be read, as just after a rebuild. */
+async function readOutline(part) {
+  let why = "";
+  for (const wait of [0, 250, 750, 1500]) {
+    if (wait) await sleep(wait);
+    try {
+      return await frcshaper.geometry.outline(part);
+    } catch (e) {
+      why = String(e?.message ?? e);
+      if (/no flat outline/i.test(why)) return null;
+    }
+  }
+  return { unread: why };
 }
 
 // ── The line ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -630,6 +651,8 @@ async function downloadDxf() {
     if (c.features.added.length || c.features.changed.length || c.features.removed.length) {
       featuresRead = null;
       outlines.clear();
+      // (what the line says against the picked parts may be out of date now)
+      if (judged.result.why) frcshaper.selection.get().then(rejudge).catch(() => {});
     }
   });
   frcshaper.on("key", async (id) => {

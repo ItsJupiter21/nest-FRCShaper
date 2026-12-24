@@ -5294,6 +5294,8 @@
   function judgePicks(picks, units2) {
     if (picks.length > MAX_PICKS)
       return { ok: false, why: `Can't nest these: Nest takes up to ${MAX_PICKS} parts at a time, and ${picks.length} are picked.` };
+    const unread = picks.find((p) => p.outline?.unread);
+    if (unread) return { ok: false, why: `couldn't read ${unread.name || "this part"}'s shape (${unread.outline.unread})` };
     for (const p of picks) if (!isFlat(p.outline)) return { ok: false, why: `${p.name || "This part"} isn't flat` };
     const t = picks[0].outline.thickness;
     if (picks.some((p) => Math.abs(p.outline.thickness - t) > SAME_THICKNESS)) return { ok: false, why: "the parts aren't all the same thickness" };
@@ -20012,8 +20014,27 @@
   }
   var outlines = /* @__PURE__ */ new Map();
   function outlineOf(part) {
-    if (!outlines.has(part)) outlines.set(part, frcshaper.geometry.outline(part).catch(() => null));
+    if (!outlines.has(part)) {
+      const read = readOutline(part).then((o) => {
+        if (o?.unread && outlines.get(part) === read) outlines.delete(part);
+        return o;
+      });
+      outlines.set(part, read);
+    }
     return outlines.get(part);
+  }
+  async function readOutline(part) {
+    let why2 = "";
+    for (const wait of [0, 250, 750, 1500]) {
+      if (wait) await sleep(wait);
+      try {
+        return await frcshaper.geometry.outline(part);
+      } catch (e) {
+        why2 = String(e?.message ?? e);
+        if (/no flat outline/i.test(why2)) return null;
+      }
+    }
+    return { unread: why2 };
   }
   var judged = { key: null, result: { hide: true } };
   var judging = null;
@@ -20498,6 +20519,8 @@
       if (c.features.added.length || c.features.changed.length || c.features.removed.length) {
         featuresRead = null;
         outlines.clear();
+        if (judged.result.why) frcshaper.selection.get().then(rejudge).catch(() => {
+        });
       }
     });
     frcshaper.on("key", async (id) => {

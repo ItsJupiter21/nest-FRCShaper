@@ -150,3 +150,39 @@ test("a Sheet layout built before its export can be read: it is waited for", asy
   assert.ok(reads >= 3);
   assert.match(body(world), /^Laying out…|^All /);
 });
+
+test("a part whose shape can't be read yet isn't called \"not flat\", and is read again", async () => {
+  const world = await loadNest();
+  const real = world.outlines;
+  let fails = 2;
+  let calls = 0;
+  world.outlines = new Proxy(real, {
+    get(o, k) {
+      calls++;
+      if (fails-- > 0) throw new Error("its buffers aren't uploaded yet");
+      return o[k];
+    },
+  });
+  await world.select(["hf1"]);
+  await new Promise((r) => setTimeout(r, 1300));
+  assert.deepEqual(await labels(world), ["Nest every 6.35 mm part on sheets"]);
+  assert.equal(calls, 3);
+});
+
+test("a shape that stays unreadable says why, and the next pick asks again", async () => {
+  const world = await loadNest();
+  const real = world.outlines;
+  world.outlines = new Proxy(real, {
+    get() {
+      throw new Error("its buffers aren't uploaded yet");
+    },
+  });
+  await world.select(["hf1"]);
+  await new Promise((r) => setTimeout(r, 2800));
+  const [label] = await labels(world);
+  assert.match(label, /couldn't read .*shape \(.*buffers aren't uploaded yet/);
+  world.outlines = real;
+  await world.select([]);
+  await world.select(["hf1"]);
+  assert.deepEqual(await labels(world), ["Nest every 6.35 mm part on sheets"]);
+});
