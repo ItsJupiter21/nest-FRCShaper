@@ -42,7 +42,7 @@ test("keys: at most 10, each with a modifier", () => {
 });
 
 test("what is Nest's: its id, name and version; the setting ids, which people's saved choices are kept by", () => {
-  assert.deepEqual([m.id, m.name, m.version], ["nest", "Nest", "0.2.3"]);
+  assert.deepEqual([m.id, m.name, m.version], ["nest", "Nest", "0.2.4"]);
   const ids = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "featureLimit", "noOriginCube", "linkedRef"];
   assert.deepEqual(m.settings.map((s) => s.id).sort(), ids.sort());
 });

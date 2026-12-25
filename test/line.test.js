@@ -151,6 +151,24 @@ test("a Sheet layout built before its export can be read: it is waited for", asy
   assert.match(body(world), /^Laying out…|^All /);
 });
 
+test("a read of the Part Studio that fails is tried again; when it keeps failing the window says why", async () => {
+  const world = await loadNest();
+  const list = world.api.vars.list;
+  let reads = 0;
+  world.api.vars.list = async () => {
+    if (++reads < 3) throw new Error("vars.list: no answer");
+    return list();
+  };
+  await world.pressKey("nest");
+  assert.equal(reads, 3);
+  assert.doesNotMatch(body(world), /Couldn't read/);
+  world.api.vars.list = async () => {
+    throw new Error("vars.list: no answer");
+  };
+  await world.pressKey("nest");
+  assert.match(body(world), /Couldn't read .* from Onshape \(variables: no answer\)/);
+});
+
 test("a part whose shape can't be read yet isn't called \"not flat\", and is read again", async () => {
   const world = await loadNest();
   const real = world.outlines;

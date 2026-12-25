@@ -249,7 +249,7 @@ const W = {
   tabId: null,
   features: [], // the Sheet layout features, not suppressed, in order
   reads: new Map(), // feature handle → export state
-  readFailed: false,
+  readFailed: null, // why the Part Studio couldn't be read
   current: null, // the feature shown
   note: null, // { text, relayout } instead of the card
   text: null, // the export (as Sheet layout wrote it)
@@ -307,18 +307,25 @@ function show(layout) {
   W.dxfNote = "";
 }
 
-/** Reads the Part Studio's Sheet layout features and their exports. */
+/** Reads the Part Studio's Sheet layout features and their exports; one that fails is tried again for about 3 s. */
 async function readAll() {
-  featuresRead = null;
-  try {
-    const all = await features();
-    const vars = await frcshaper.vars.list();
-    W.features = all.filter((f) => L.isSheetLayout(f) && !f.suppressed);
-    W.reads = new Map(W.features.map((f) => [f.handle, L.exportState(f, vars.find((v) => v.handle === f.handle))]));
-    W.readFailed = false;
-  } catch {
-    W.readFailed = true;
+  for (const wait of [0, 300, 900, 2000]) {
+    if (wait) await sleep(wait);
+    featuresRead = null;
+    let what = "features";
+    try {
+      const all = await features();
+      what = "variables";
+      const vars = await frcshaper.vars.list();
+      W.features = all.filter((f) => L.isSheetLayout(f) && !f.suppressed);
+      W.reads = new Map(W.features.map((f) => [f.handle, L.exportState(f, vars.find((v) => v.handle === f.handle))]));
+      W.readFailed = null;
+      return;
+    } catch (e) {
+      W.readFailed = `${what}: ${why(e)}`;
+    }
   }
+  frcshaper.log("Nest: couldn't read the Part Studio's", W.readFailed);
 }
 
 /**
@@ -350,7 +357,7 @@ function startForCurrent() {
   // wrote none.
   const mine = W.data && W.runFor === W.current;
   if (mine && !W.readFailed && (W.shown || (W.run && !W.ended)) && (state?.kind === "laidOut" || (state?.kind === "ok" && state.text === W.text))) return;
-  if (W.readFailed) W.note = { text: `Couldn't read ${name} from Onshape. Press ↻ to read it again.` };
+  if (W.readFailed) W.note = { text: `Couldn't read ${name} from Onshape (${W.readFailed}). Press ↻ to read it again.` };
   else if (!W.current) W.note = { text: "Add a Sheet layout feature to this Part Studio, then press ↻." };
   else if (state.kind === "building") W.note = { text: `Onshape is still building ${name}. Press ↻ in a moment.` };
   else if (state.kind === "noParts") W.note = { text: `${name} has no parts yet. Pick some, then press ↻.` };
