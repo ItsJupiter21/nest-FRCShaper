@@ -50,7 +50,8 @@ test("what is Nest's: its id, name and version; the setting ids, which people's 
 test("the key is named the same wherever it is written", () => {
   const key = m.keys.find((k) => k.id === "nest").default;
   assert.equal(key, "Shift+M");
-  const named = [m.description, ...m.settings.map((s) => s.label)].join(" ").match(/(?:(?:Alt|Shift|Ctrl|Meta)\+)+\w/g);
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const named = [readme, m.description, ...m.settings.map((s) => s.label)].join(" ").match(/(?:(?:Alt|Shift|Ctrl|Meta)\+)+\w/g);
   for (const k of named) assert.equal(k, key);
   assert.ok(!readFileSync(new URL("../src/main.js", import.meta.url), "utf8").includes(key), "main.js takes it from mod.json");
 });

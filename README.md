@@ -1,16 +1,24 @@
 # Nest
 
-Click a plate in an Onshape Part Studio, press Enter, and every plate of that thickness is laid out on sheets, ready to cut.
-Nest is a mod for [FRCShaper](https://www.frcshaper.org). It packs with
-[nest-pack](https://github.com/ItsJupiter21/nest-pack), which you can
-[try in your browser](https://itsjupiter21.github.io/nest-pack/).
+Lay out plates on as few sheets as possible, right in your Part Studio.
 
-- "Nest every … part on sheets" under your selection: pick the sheet and spacing, press Enter
-- The Nest window (Shift+M) draws the best layout so far, and keeps looking for a better one
-- Apply (Enter) moves the parts onto their sheets, in one Ctrl+Z
-- Download DXF: every sheet, in mm
-- Small parts can go in the holes of bigger ones
-- Settings for your own sheet size, edge margin, and where the line comes up
-- Nothing leaves your browser: it reads your plates' outlines only to pack them
+1. Click a flat plate.
+2. Choose the sheet and the spacing, and press Enter.
+3. Wait for a layout you like.
+4. Press Enter to apply it.
 
-MIT. Other people's code in it: [THIRD-PARTY.md](THIRD-PARTY.md). What the mod docs left open: [GAPS.md](GAPS.md).
+## How it works
+
+- Nest in a Part Studio of its own: derive your plates into it, since laying them out moves them.
+- Click one flat plate and Nest takes every part of that thickness (or pick only the ones you want). Or insert [Sheet layout](https://cad.onshape.com/documents/c45956bd159c37926df1355b/w/b8cd47e74af2b458c63496aa/e/8a49a6a50e89a4b2bb7633dc) yourself and press Shift+M.
+- After a click, pick a sheet size (the usual ones, or your own in Nest's settings) and the spacing, and press Enter: Sheet layout goes in, and the Nest window opens and starts packing.
+- The window shows the layout as it gets better, fitting small parts inside big parts' holes, and how much of the last sheet is free. It stops after a minute with nothing better, or when you press Stop; Lay out again starts over.
+- Press Enter (or Apply) to move the parts onto their sheets in your Part Studio. Esc closes the window.
+- Download DXF saves every sheet to cut from, for a laser or CAM.
+
+## Tips
+
+- To encourage good habits, Nest comes up only in Part Studios with fewer than 10 features and no Origin Cube: Nest's settings change that. Shift+M opens it again later.
+- Edit the [Sheet layout](https://cad.onshape.com/documents/c45956bd159c37926df1355b/w/b8cd47e74af2b458c63496aa/e/8a49a6a50e89a4b2bb7633dc) feature to change the sheet and the spacing, leave parts out, or give a part copies, a top face or a grain direction.
+
+MIT. It packs with [nest-pack](https://github.com/ItsJupiter21/nest-pack). Other people's code in it: [THIRD-PARTY.md](https://github.com/ItsJupiter21/nest-FRCShaper/blob/main/THIRD-PARTY.md).
