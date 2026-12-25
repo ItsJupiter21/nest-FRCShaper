@@ -13,11 +13,6 @@ Nest is a mod for [FRCShaper](https://www.frcshaper.org). It packs with
 - Settings for your own sheet size, edge margin, and where the line comes up
 - Nothing leaves your browser: it reads your plates' outlines only to pack them
 
-## Load it as your own mod
-
-To run your own copy: download this repo, then in FRCShaper go to Settings → Mods → Load your own →
-Choose folder, pick the folder, and reload your Onshape tab.
-
 ## Build and test
 
     npm ci
