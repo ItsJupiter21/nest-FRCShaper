@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "zip": "rm -f nest.zip && zip -qr nest.zip mod.json main.js README.md src -x 'src/gen/*'",
+    "zip": "rm -f nest.zip && zip -qr nest.zip mod.json main.js README.md photo.png src -x 'src/gen/*'",
     "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
