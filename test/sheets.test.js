@@ -316,3 +316,20 @@ test("added beside the others: a taken name gets a number, a set stays one", () 
   const set = S.sheetsOfFile(JSON.stringify({ format, name: "Team", sheets: [pc, { ...pc, name: "B" }] }));
   assert.deepEqual(S.addSheets([], set.sheets).items.map((x) => [x.name, x.sheets.length]), [["Team", 2]]);
 });
+
+test("a job uploaded on the settings page (kept without its parts) becomes a sheet; one that can't be stays and is said", () => {
+  const { accept } = JSON.parse(readFileSync(new URL("../mod.json", import.meta.url), "utf8")).settings.find((s) => s.id === "sheets");
+  assert.deepEqual(accept.map((a) => [a.format, a.name]), [["nest-layout 4", "job.name"], ["nest-layout 3", "job.name"]]);
+  // as FRCShaper keeps it: its name at the top, the format and the keys in `keep`
+  const kept = (job) => ({ ...Object.fromEntries(Object.entries(job).filter(([k]) => k === "format" || accept[0].keep.includes(k))), name: job.job.name });
+  const item = kept(JOB), sheet = S.sheetsOfFile(JSON.stringify(JOB)).sheets[0];
+  assert.equal("parts" in item, false);
+  assert.deepEqual(S.readSheets([PC, item]).sheets[1], sheet);
+  assert.deepEqual(S.withoutJobs([item, PC]), [PC, sheet]);
+  assert.deepEqual(S.withoutJobs([sheet, item]).map((x) => x.name), [sheet.name, `${sheet.name} 2`]);
+  assert.equal(S.withoutJobs([PC]), null);
+  assert.equal(S.withoutJobs(undefined), null);
+  const bad = { ...item, settings: { ...item.settings, keepOut: [{ outline: ["a"] }] } };
+  assert.equal(S.withoutJobs([bad]), null);
+  assert.match(S.readSheets([bad]).broken[0].problem, /no-go zone 1 can't be used here/);
+});

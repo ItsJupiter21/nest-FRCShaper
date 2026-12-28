@@ -13403,6 +13403,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   var isSet = (item) => isObject(item) && item.sheets !== void 0;
   var nameOf = (x) => typeof x?.name === "string" ? x.name.trim() : "";
   var readIn = (s) => readSheet(isObject(s) ? { format: SHEET_FORMAT, ...s } : s);
+  var isJob = (v) => isObject(v) && /^nest-layout [34]$/.test(v.format);
   var keyOf = (sheet) => JSON.stringify([sheet.set ?? "", sheet.name]);
   function readSheets(stored) {
     const sheets = [], broken = [], items = /* @__PURE__ */ new Set(), keys2 = /* @__PURE__ */ new Set();
@@ -13418,7 +13419,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     for (const item of Array.isArray(stored) ? stored : []) {
       const set = nameOf(item);
       if (!isSet(item)) {
-        add(readSheet(item), item);
+        add(isJob(item) ? sheetOfJob(item) : readSheet(item), item);
         continue;
       }
       const problem = item.format !== SHEET_FORMAT ? "It isn't a set of this version of Nest." : !set || set.length > SET_MAX ? `A set needs a name of at most ${SET_MAX} characters.` : items.has(set) ?
@@ -13563,7 +13564,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (wide && !tall && y0 <= e) return { kind: "strip", side: "bottom", depth: deep(y1, y0 < -e) };
     return { kind: "rectangle", x: round2(x0), y: round2(y0), width: round2(x1 - x0), height: round2(y1 - y0) };
   }
-  function sheetOfJob(v, fileName) {
+  function sheetOfJob(v, fileName = "") {
     const s = v.settings;
     if (v.units !== "mm" || !isObject(s) || !isObject(s.sheet)) return { problem: "It has no sheet in mm." };
     const { width, height, margin } = s.sheet;
@@ -13586,7 +13587,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     } catch {
       return { problem: "It isn't valid JSON." };
     }
-    if (isObject(v) && /^nest-layout [34]$/.test(v.format)) {
+    if (isJob(v)) {
       const { sheet, problem } = sheetOfJob(v, fileName);
       return problem ? { problem } : { sheets: [sheet] };
     }
@@ -13608,6 +13609,17 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       first ??= put.sheet;
     }
     return { items, sheet: first };
+  }
+  function withoutJobs(stored) {
+    let items = Array.isArray(stored) ? stored : [], changed = false;
+    for (const job of items.filter(isJob)) {
+      const { sheet } = sheetOfJob(job);
+      const put = sheet && addSheets(items.filter((x) => x !== job), [sheet]);
+      if (!put || put.problem) continue;
+      items = put.items;
+      changed = true;
+    }
+    return changed ? items : null;
   }
 
   // src/editor.js
@@ -28552,11 +28564,18 @@ ENDTAB"];
   async function loadSettings() {
     for (const id of SETTING_IDS) settings[id] = await frcshaper.settings.get(id);
   }
+  async function storedSheets() {
+    const had = await frcshaper.storage.get("sheets");
+    const items = withoutJobs(had);
+    if (!items) return had;
+    await frcshaper.storage.set("sheets", items);
+    return items;
+  }
   var savedSheets = [];
   var toldBroken = "";
   async function loadSheets() {
     try {
-      const { sheets, broken } = readSheets(await frcshaper.storage.get("sheets"));
+      const { sheets, broken } = readSheets(await storedSheets());
       savedSheets = offered(sheets);
       const text = broken.map((b) => `"${b.name}" can't be used as a sheet: ${b.problem}`).join("\n");
       if (text && text !== toldBroken) await frcshaper.ui.note(text);
@@ -28570,7 +28589,7 @@ ENDTAB"];
   var editor = createEditor({
     api: frcshaper,
     kerf: () => ownSettings().kerf,
-    read: () => frcshaper.storage.get("sheets"),
+    read: storedSheets,
     write: (items) => frcshaper.storage.set("sheets", items),
     saved: async () => {
       await loadSheets();

@@ -106,6 +106,9 @@ const nameOf = (x) => (typeof x?.name === "string" ? x.name.trim() : "");
 /** A sheet of a set: the set has the format; one of its own (a sheet's file put in a set) has to be right too. */
 const readIn = (s) => readSheet(isObject(s) ? { format: SHEET_FORMAT, ...s } : s);
 
+/** A nest-bench job (or a Sheet layout's export). FRCShaper's settings page puts one in storage without its parts: mod.json's `accept`. */
+const isJob = (v) => isObject(v) && /^nest-layout [34]$/.test(v.format);
+
 /** What tells a sheet from every other: its set and its name. A sheet in a file of its own has no set. */
 export const keyOf = (sheet) => JSON.stringify([sheet.set ?? "", sheet.name]);
 
@@ -127,7 +130,7 @@ export function readSheets(stored) {
   for (const item of Array.isArray(stored) ? stored : []) {
     const set = nameOf(item);
     if (!isSet(item)) {
-      add(readSheet(item), item);
+      add(isJob(item) ? sheetOfJob(item) : readSheet(item), item);
       continue;
     }
     const problem =
@@ -318,7 +321,7 @@ function zoneOf(z, W, H, shift) {
  * The sheet of a job (nest-bench's file, or a Sheet layout's export): its size, edge margin, spacing, no-go zones, parts in holes and
  * common-line cutting. Not its parts: those are another Part Studio's every time. { sheet } or { problem }.
  */
-function sheetOfJob(v, fileName) {
+function sheetOfJob(v, fileName = "") {
   const s = v.settings;
   if (v.units !== "mm" || !isObject(s) || !isObject(s.sheet)) return { problem: "It has no sheet in mm." };
   const { width, height, margin } = s.sheet;
@@ -343,7 +346,7 @@ export function sheetsOfFile(text, fileName = "") {
   } catch {
     return { problem: "It isn't valid JSON." };
   }
-  if (isObject(v) && /^nest-layout [34]$/.test(v.format)) {
+  if (isJob(v)) {
     const { sheet, problem } = sheetOfJob(v, fileName);
     return problem ? { problem } : { sheets: [sheet] };
   }
@@ -367,4 +370,17 @@ export function addSheets(stored, sheets) {
     first ??= put.sheet;
   }
   return { items, sheet: first };
+}
+
+/** The stored list with the jobs uploaded on FRCShaper's settings page made sheets, or null: there are none. One that can't be stays, and is said. */
+export function withoutJobs(stored) {
+  let items = Array.isArray(stored) ? stored : [], changed = false;
+  for (const job of items.filter(isJob)) {
+    const { sheet } = sheetOfJob(job);
+    const put = sheet && addSheets(items.filter((x) => x !== job), [sheet]);
+    if (!put || put.problem) continue;
+    items = put.items;
+    changed = true;
+  }
+  return changed ? items : null;
 }

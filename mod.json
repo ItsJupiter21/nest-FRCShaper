@@ -75,6 +75,10 @@
       "note": "Each with its own size and no-go zones and, if you like, its own edge margin, spacing, parts in holes, common-line cutting and kerf. Make or change one, or take it from a nest-bench job, with ▭ at the top of the Nest window.",
       "file": "nestsheet.json",
       "format": "nest-sheet 1",
+      "accept": [
+        { "format": "nest-layout 4", "name": "job.name", "keep": ["job", "units", "settings"] },
+        { "format": "nest-layout 3", "name": "job.name", "keep": ["job", "units", "settings"] }
+      ],
       "max": 20
     },
     {

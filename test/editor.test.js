@@ -400,3 +400,12 @@ test("Upload a sheet or job…: a nest-bench job's sheet is saved at once and sh
   await world.press("panel", "open");
   assert.equal(world.storage.sheets.length, 1);
 });
+
+test("a nest-bench job uploaded on the settings page is a sheet in the pill, and stored as one", async () => {
+  const world = await loadNest(withPlates("", { exportText: "" }));
+  await upload(world, [PLAIN, { format: "nest-layout 4", name: "PC job", job: { name: "PC job" }, units: "mm",
+    settings: { sheet: { width: 1000, height: 600, margin: 5 }, distance: 2, keepOut: [{ outline: [800, 600, 0, 800, 0, 0, 1000, 0, 0, 1000, 600, 0] }] } }]);
+  assert.deepEqual(world.storage.sheets, [PLAIN, { ...PC, name: "PC job", margin: 5, spacing: 2 }]);
+  await world.select(["hf1"]);
+  assert.deepEqual((await pill(world)).options.slice(0, 2).map((o) => o.id), ["saved:Offcut", "saved:PC job"]);
+});

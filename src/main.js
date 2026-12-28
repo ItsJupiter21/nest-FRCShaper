@@ -11,7 +11,7 @@ import * as L from "./logic.js";
 import { createChecker } from "./checker.js";
 import { createWindow } from "./window.js";
 import { createEditor } from "./editor.js";
-import { KERF, MARGIN, SPACING, exportedZones, offered, readSheets, zoneRows } from "./sheets.js";
+import { KERF, MARGIN, SPACING, exportedZones, offered, readSheets, withoutJobs, zoneRows } from "./sheets.js";
 import { drawingOf } from "./drawing.js";
 import { engineBytes } from "./engine-bytes.js";
 import { packWorker } from "./gen/pack-worker.js";
@@ -65,11 +65,19 @@ async function loadSettings() {
 }
 
 // The person's saved sheets (mod.json's `saved` setting "sheets": in the mod's storage, under that id)
+/** What storage has, the jobs uploaded on the settings page made sheets there first. */
+async function storedSheets() {
+  const had = await frcshaper.storage.get("sheets");
+  const items = withoutJobs(had);
+  if (!items) return had;
+  await frcshaper.storage.set("sheets", items);
+  return items;
+}
 let savedSheets = [];
 let toldBroken = "";
 async function loadSheets() {
   try {
-    const { sheets, broken } = readSheets(await frcshaper.storage.get("sheets"));
+    const { sheets, broken } = readSheets(await storedSheets());
     savedSheets = offered(sheets);
     // (an uploaded file is only checked here: said once)
     const text = broken.map((b) => `"${b.name}" can't be used as a sheet: ${b.problem}`).join("\n");
@@ -86,7 +94,7 @@ const sheetsNow = () => L.sheetsOnOffer(settings.ownSheet);
 const editor = createEditor({
   api: frcshaper,
   kerf: () => ownSettings().kerf,
-  read: () => frcshaper.storage.get("sheets"),
+  read: storedSheets,
   write: (items) => frcshaper.storage.set("sheets", items),
   saved: async () => {
     await loadSheets();
