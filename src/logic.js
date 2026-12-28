@@ -91,12 +91,32 @@ export function sheetLabel(sheet, units) {
   return units === "in" ? `${trim(sheet.w / IN, 1)} × ${trim(sheet.h / IN, 1)} in` : `${trim(sheet.w, 1)} × ${trim(sheet.h, 1)}`;
 }
 
-/** The sheets on offer: the fixed ones and the person's own (Settings), if any. */
-export function sheetsOnOffer(own) {
+/** The sheets on offer: the fixed ones, the person's own (Settings), if any, and their saved ones (sheets.js `offered`). */
+export function sheetsOnOffer(own, saved = []) {
   const row = Array.isArray(own) ? own[0] : null;
   const w = Number(row?.w), h = Number(row?.h);
   const ok = w >= 50 && w <= 10000 && h >= 50 && h <= 10000;
-  return ok ? [...SHEETS, { id: "own", w, h }] : SHEETS;
+  return [...SHEETS, ...(ok ? [{ id: "own", w, h }] : []), ...saved];
+}
+
+/**
+ * The references to try for Sheet layout. `released`: Nest's own, newest first, each { ref, zones: whether it has no-go zones and
+ * parts in holes }. `linked`: the person's own copy (Settings), used alone. `byName`: the toolbar's, whichever version that is. With
+ * `zones` wanted, only those that have them: another would lay parts on them.
+ */
+export function layoutRefs({ released, linked, byName, zones }) {
+  if (linked) return [{ ref: linked, zones: !!zones }];
+  const own = released.filter((r) => r.zones || !zones);
+  return zones ? own : [...own, { ref: byName, zones: false }];
+}
+
+/** How many no-go zones an export has. */
+export function zonesIn(text) {
+  try {
+    return JSON.parse(text).settings.keepOut?.length ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** Spacing: metric in mm, imperial in inches (shown as fractions). */
@@ -159,9 +179,10 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault }) {
 
 /**
  * Sheet layout's parameters for an insert (by Onshape's own ids, as sheetLayout.fs names them).
- * `every`: every part of this thickness (one pick, or "All … thick"); else the picked parts.
+ * `every`: every part of this thickness (one pick, or "All … thick"); else the picked parts. `zones` (rows) and `partsInHoles`
+ * only when given: versions of Sheet layout before them refuse them.
  */
-export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin }) {
+export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles }) {
   const params = {
     pick: every ? "THICKNESS" : "PICK",
     width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
@@ -172,6 +193,8 @@ export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr,
   };
   if (every) params.thickness = lengthExpr(thickness);
   else params.items = parts.map((part) => ({ part, copies: 1 }));
+  if (zones?.length) params.zones = zones;
+  if (partsInHoles !== undefined) params.partsInHoles = partsInHoles;
   return params;
 }
 

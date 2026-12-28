@@ -7,6 +7,9 @@
     npm test
     npm run zip     # writes nest.zip, for the mod gallery
 
+The `saved` setting (Your sheets) needs FRCShaper 1.2.0 or newer. Sheets with no-go zones go in only with a Sheet layout that has
+them: add its version to `RELEASED` in `src/main.js` with `zones: true`.
+
 ## Release
 
 1. Raise the version in `mod.json`, `package.json`, `package-lock.json` and `test/manifest.test.js`, then build and commit

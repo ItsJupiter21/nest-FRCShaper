@@ -26,6 +26,7 @@ what Nest assumes. None of these is worked around with anything undocumented.
 | When a worker's place among the 16 is free again. | Heavy work | As soon as `terminate()` is called. |
 | What `compute.worker` does past 16: throws, or a worker that fails. | Heavy work; reference: compute | Either; Nest stays at 16: 15 to pack, 1 to check. |
 | Whether `on("selection")` comes before a line's `when` is asked. | Prompt lines; reference: on() | Either: whichever comes first works the line out. |
+| How many choices a pill and a `pick` field show, and how long an option's id may be. | Prompt lines; Cards, panels and notes | 30 for a pill, 50 for a field, ids of 40 characters (seen in FRCShaper's own code, 1.4.0): at most 20 saved sheets, names of at most 34. |
 | What event says the person changed their units. | reference: on(), context() | None: read again at each selection, tab and opening. |
 
 ## The test kit

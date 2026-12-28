@@ -19,7 +19,8 @@
     "partStudio",
     "partStudioEdit",
     "exportData",
-    "download"
+    "download",
+    "storage"
   ],
   "settings": [
     {
@@ -68,6 +69,15 @@
       "note": "The sheet Nest's line starts on. Its Sheet pill still offers the others."
     },
     {
+      "id": "sheets",
+      "type": "saved",
+      "label": "Your sheets",
+      "note": "Sheets with their no-go zones. Make or change one with ▭ at the top of the Nest window.",
+      "file": "nestsheet.json",
+      "format": "nest-sheet 1",
+      "max": 20
+    },
+    {
       "id": "ownSheet",
       "type": "list",
       "label": "Your own sheet",
@@ -91,7 +101,7 @@
         }
       ],
       "default": [],
-      "note": "Width × height, offered beside the usual sheets. Remove it to take it away."
+      "note": "Width × height, offered beside the usual sheets. For more of them, or no-go zones, use Your sheets."
     },
     {
       "id": "margin",

@@ -35,6 +35,7 @@ export const CALLS = {
   "parts.hide": { permission: ["hide"], click: true },
   "parts.show": { permission: ["hide"], click: true },
   "parts.moveToFolder": { permission: ["folders"], click: true },
+  "parts.configuration": { permission: ["read"] },
   "parts.setConfiguration": { permission: ["change"], click: true },
   "parts.replace": { permission: ["change"], click: true },
   "parts.delete": { permission: ["change"], click: true },
@@ -48,7 +49,9 @@ export const CALLS = {
   "parts.interference": { permission: ["read"] },
   "mates.add": { permission: ["mate"], click: true },
   "mates.list": { permission: ["read"] },
+  "mates.status": { permission: ["read"] },
   "mates.update": { permission: ["mate"], click: true },
+  "mates.setPosition": { permission: ["mate"], click: true },
   "mates.remove": { permission: ["mate"], click: true },
   "mates.relation": { permission: ["mate"], click: true },
   "vars.list": { permission: ["read"] },
@@ -72,6 +75,17 @@ export const CALLS = {
   "ps.moveToFolder": { permission: ["partStudioEdit"], click: true },
   "ps.addTool": { permission: ["partStudioEdit"], click: true },
   "ps.status": { permission: ["partStudio"] },
+  "cam.parts": { permission: ["cam"] },
+  "cam.picked": { permission: ["cam"] },
+  "cam.shape": { permission: ["cam"] },
+  "cam.jobs": { permission: ["cam"] },
+  "cam.job": { permission: ["cam"] },
+  "cam.addJob": { permission: ["cam"], click: true },
+  "cam.addTo": { permission: ["cam"], click: true },
+  "cam.repick": { permission: ["cam"], click: true },
+  "cam.stop": { permission: ["cam"] },
+  "cam.calculate": { permission: ["cam"] },
+  "cam.watch": { permission: ["cam"] },
   "files.export": { permission: ["download", "exportData"], click: true },
   "files.save": { permission: ["download"], click: true },
   "files.pick": { permission: ["download"], click: true },
@@ -107,6 +121,15 @@ export const CALLS = {
   "ps.readSketch": { permission: ["partStudio"] },
   "ps.constrain": { permission: ["partStudioEdit"], click: true },
   "ps.configuration": { permission: ["partStudio"] },
+  "ps.configure": { permission: ["partStudioEdit"], click: true },
+  "parts.sources": { permission: ["read"] },
+  "assembly.read": { permission: ["exportData"] },
+  "files.cancelExports": { permission: [] },
+  "files.create": { permission: ["download"], click: true },
+  "files.createFolder": { permission: ["download"], click: true },
+  "ui.addPopupButton": { permission: ["menus"] },
+  "ui.removePopupButton": { permission: ["menus"] },
+  "settings.open": { permission: [], click: true },
   "versions.compare": { permission: ["read"] },
   "versions.clearCompare": { permission: ["read"] },
   "ui.addMenuItem": { permission: ["menus"] },
@@ -318,16 +341,26 @@ export function createWorld(manifest, opts = {}) {
   const clicks = new AsyncLocalStorage();
   let next = 100;
   const newHandle = (p) => `h${p}${next++}`;
-  const handlers = { selection: [], tab: [], settings: [], change: [], key: [] };
+  const handlers = {
+    selection: [],
+    tab: [],
+    settings: [],
+    change: [],
+    key: [],
+    "cam-saved": [],
+    "cam-picked": [],
+    "cam-progress": [],
+  };
   const settingValues = {};
   for (const s of manifest.settings ?? [])
-    settingValues[s.id] = s.type === "secret" ? null : s.type === "list" ? (s.default ?? []) : s.default;
+    settingValues[s.id] =
+      s.type === "secret" || s.type === "saved" ? null : s.type === "list" ? (s.default ?? []) : s.default;
   /** Follow-up edits handed out and not yet used (`later()`). */
   const laters = new Set();
 
   const world = {
     manifest,
-    tab: opts.tab ?? (manifest.where?.includes("assembly") === false ? "partStudio" : "assembly"),
+    tab: opts.tab ?? (manifest.where?.includes("assembly") === false ? manifest.where[0] : "assembly"),
     league: opts.league ?? manifest.league?.[0] ?? "frc",
     units: opts.units ?? "in",
     document: { id: "doc1", name: "Robot 2026" },
@@ -378,8 +411,25 @@ export function createWorld(manifest, opts = {}) {
     meshes: opts.meshes ?? {},
     configuration: opts.configuration ?? [],
     versionChanges: opts.versionChanges ?? {},
+    /** A CAM Studio's plates (`[{ handle, name, shape }]`), the jobs `cam.addJob` made in it, and whether a mod watches it. */
+    camParts: opts.camParts ?? [],
+    camJobs: [],
+    camWatched: false,
+    camStopping: false,
+    /** The handles of the parts picked in CAM Studio's 3D view (`world.camPicks`); null: it can't be read. */
+    camPicked: opts.camPicked === undefined ? [] : opts.camPicked,
+    camPicking: false,
     menu: {},
     toolbar: {},
+    /** The mod's buttons in FRCShaper's popup, by id (`world.pressPopup`). */
+    popup: {},
+    /** What `parts.sources` answers for the selection: `(selection) => sources`, and `assembly.read`'s answer. */
+    sources: opts.sources ?? null,
+    assemblyData: opts.assemblyData ?? null,
+    /** The folder picker the person closes (`files.createFolder` answers null). */
+    closesPicker: false,
+    /** How many times the mod opened its settings. */
+    settingsOpened: 0,
     noteButtons: [],
     /** What `ui.confirm` is answered with (true: OK). */
     confirmAnswer: true,
@@ -417,6 +467,8 @@ export function createWorld(manifest, opts = {}) {
     );
   };
   const partOf = (r) => world.parts.find((p) => p.handle === handleOf(r));
+  /** A part, or the part of an edge, face or hole. */
+  const shownPart = (h) => partOf(h) ?? partOf(world.entities.find((e) => e.handle === h)?.part);
 
   /** Runs a call: its permission, the click rule, then `fn`. */
   function call(name, fn, permissionFor) {
@@ -487,7 +539,8 @@ export function createWorld(manifest, opts = {}) {
         titleButtons: undefined,
         onChange: undefined,
         onClose: undefined,
-        drawing: spec.drawing ? { ...spec.drawing, onPick: undefined } : undefined,
+        tree: spec.tree?.map((r) => ({ ...r, buttons: (r.buttons ?? []).map(({ onClick: _, ...b }) => b) })),
+        drawing: spec.drawing ? { ...spec.drawing, onPick: undefined, onPickBox: undefined } : undefined,
       }),
       raw: spec,
     };
@@ -502,6 +555,48 @@ export function createWorld(manifest, opts = {}) {
     entry.spec.titleButtons = (spec.titleButtons ?? []).map(data);
     return entry;
   };
+
+  /** A file or folder being written: it lands in `world.downloads` when it is saved. */
+  const writing = (kind, name) => {
+    const files = {};
+    let done = false;
+    const once = () => {
+      if (done) throw new Error("that file was saved or cancelled already");
+    };
+    const text = (d) => (typeof d === "string" ? d : clone(d));
+    return {
+      write: async (...args) => {
+        once();
+        const [path, data] = kind === "file" ? ["", args[0]] : args;
+        if (data === undefined) throw new Error("a file takes text or bytes");
+        if (kind === "file") files[""] = [...(files[""] ?? []), text(data)];
+        else files[path] = text(data);
+      },
+      save: async (as) => {
+        once();
+        done = true;
+        if (kind === "file") world.downloads.push({ kind, name: as ?? name, data: files[""] ?? [] });
+        else world.downloads.push({ kind, name, files });
+      },
+      cancel: async () => {
+        done = true;
+      },
+    };
+  };
+
+  const camPart = ({ handle, name, group = null }) => ({ handle, name, group });
+  const camStep = (s) => ({ ...s, outlines: s.outlines ?? [], holes: s.holes ?? [], picked: [], problem: null });
+  /** One after another, until `cam.stop` is called (in "cam-progress", say): true when that was before the last. */
+  const camSteps = async (steps, put) => {
+    world.camStopping = false;
+    for (const [i, s] of steps.entries()) {
+      put(s, i);
+      for (const fn of handlers["cam-progress"]) await fn({ done: i + 1, of: steps.length, name: s.name });
+      if (world.camStopping && i + 1 < steps.length) return true;
+    }
+    return false;
+  };
+  const camPickedNow = () => world.camParts.filter((p) => world.camPicked.includes(p.handle)).map(camPart);
 
   const api = {
     context: call("context", () => ({
@@ -664,6 +759,7 @@ export function createWorld(manifest, opts = {}) {
       }),
       label: call("view.label", (item, text) => {
         const h = needItems(item)[0];
+        if (shownPart(h)?.hidden) throw new Error("that part isn't drawn");
         if (!world.labels.some((l) => l.handle === h) && world.labels.length >= 100)
           throw new Error("At most 100 labels per mod.");
         world.labels = world.labels.filter((l) => l.handle !== h);
@@ -743,8 +839,20 @@ export function createWorld(manifest, opts = {}) {
       moveToFolder: call("parts.moveToFolder", (items, folder) => {
         for (const h of needItems(items)) partOf(h).folder = folder;
       }),
+      // (the made-up parts have no Part Studio behind them: a part's settings are the ones it was given)
+      configuration: call("parts.configuration", (item) =>
+        Object.entries(partOf(needItems(item)[0]).configuration ?? {}).map(([label, value]) => ({
+          id: label,
+          label,
+          type: typeof value === "number" ? "number" : typeof value === "boolean" ? "switch" : "list",
+          value,
+          ...(typeof value === "string" ? { options: [{ id: value, label: value }] } : {}),
+          ...(typeof value === "number" ? { unit: "mm", text: `${value} mm` } : {}),
+        })),
+      ),
       setConfiguration: call("parts.setConfiguration", (item, configuration) => {
-        partOf(needItems(item)[0]).configuration = clone(configuration);
+        const p = partOf(needItems(item)[0]);
+        p.configuration = { ...p.configuration, ...clone(configuration) };
       }),
       replace: call("parts.replace", (item, libraryId, configuration) => {
         const p = partOf(needItems(item)[0]);
@@ -758,7 +866,10 @@ export function createWorld(manifest, opts = {}) {
         world.mates = world.mates.filter((m) => !hs.includes(m.a) && !hs.includes(m.b));
       }),
       move: call("parts.move", (item) => {
-        needItems(item);
+        // (on a part of your test's Assembly, to see what your mod does then: `fixed: true`, or `moveResult`, as the types' MoveResult)
+        const p = partOf(needItems(item)[0]);
+        if (p?.fixed) throw new Error("it didn't move: it is fixed");
+        return p?.moveResult ?? { reached: true, place: { origin: [0, 0, 0], xAxis: [1, 0, 0], zAxis: [0, 0, 1] } };
       }),
       properties: call("parts.properties", (item) => {
         const p = partOf(needItems(item)[0]);
@@ -767,7 +878,7 @@ export function createWorld(manifest, opts = {}) {
       setProperties: call("parts.setProperties", (item, props) => {
         const p = partOf(needItems(item)[0]);
         if (props.partNumber !== undefined) p.partNumber = props.partNumber;
-        if (props.material !== undefined) p.material = props.material;
+        if (props.material !== undefined) throw new Error("parts.setProperties: a mod can't set a material yet.");
       }),
       setAppearance: call("parts.setAppearance", (items, colour) => {
         for (const h of needItems(items)) partOf(h).appearance = colour;
@@ -776,8 +887,6 @@ export function createWorld(manifest, opts = {}) {
         world.parts.map((p) => ({
           handle: p.handle,
           name: p.name,
-          ...(p.libraryId ? { libraryId: p.libraryId } : {}),
-          configuration: p.configuration ?? {},
           folder: p.folder ?? null,
           ...(p.partNumber ? { partNumber: p.partNumber } : {}),
           ...(p.material ? { material: p.material } : {}),
@@ -802,7 +911,36 @@ export function createWorld(manifest, opts = {}) {
           missing: parts.filter((p) => p.grams === null).map((p) => p.handle),
         };
       }),
-      bounds: call("parts.bounds", (items) => box(items ? needItems(items) : null)),
+      // (a hidden part isn't drawn: it is left out, and named in `missing`)
+      bounds: call("parts.bounds", (items) => {
+        const ps = items ? needItems(items).map(shownPart).filter(Boolean) : world.parts;
+        const drawn = ps.filter((p) => !p.hidden);
+        if (!drawn.length) throw new Error("none of them is drawn");
+        return { ...box(drawn.map((p) => p.handle)), missing: ps.filter((p) => p.hidden).map((p) => p.handle) };
+      }),
+      sources: call("parts.sources", () => {
+        if (world.sources) return world.sources(world.selection.slice());
+        // (the made-up Assembly: each picked part once, its copies those with its name but for the "<2>")
+        const plain = (n) => n.replace(/ <\d+>$/, "");
+        const by = new Map();
+        for (const h of world.selection) {
+          const p = partOf(h) ?? partOf(world.entities.find((e) => e.handle === h)?.part);
+          if (!p) continue;
+          const name = plain(p.name);
+          const s = by.get(name) ?? { handle: p.handle, name, picks: new Set() };
+          s.picks.add(p.handle);
+          by.set(name, s);
+        }
+        return [...by.values()].map((s) => ({
+          handle: s.handle,
+          name: s.name,
+          count: world.parts.filter((p) => plain(p.name) === s.name).length,
+          mirrored: 0,
+          picks: [...s.picks],
+          material: partOf(s.handle).material ?? null,
+          shape: `shape:${s.name}`,
+        }));
+      }),
       interference: call("parts.interference", () => []),
     },
     mates: {
@@ -813,11 +951,30 @@ export function createWorld(manifest, opts = {}) {
         return handle;
       }),
       list: call("mates.list", () => world.mates),
+      status: call("mates.status", (mate) => {
+        const m = world.mates.find((x) => x.handle === handleOf(mate));
+        if (!m) throw new Error("that mate isn't in this Assembly any more");
+        return { status: m.status ?? "ok", message: m.message ?? null };
+      }),
       update: call("mates.update", (mate, changes) => {
         Object.assign(
           world.mates.find((m) => m.handle === handleOf(mate)),
           clone(changes),
         );
+      }),
+      setPosition: call("mates.setPosition", (mate, position) => {
+        const m = world.mates.find((x) => x.handle === handleOf(mate));
+        if (!m) throw new Error("that isn't a mate");
+        if (!["slider", "revolute", "cylindrical"].includes(m.type))
+          throw new Error("a position is for slider, revolute and cylindrical mates");
+        const key = m.type === "revolute" ? "angle" : "distance";
+        if (typeof position === "number" && m.type === "cylindrical")
+          throw new Error("position: { distance } in mm, { angle } in degrees, or a slider's or revolute's number");
+        const to = typeof position === "number" ? { [key]: position } : clone(position);
+        const { min, max } = m.limits ?? {};
+        if (to[key] < min || to[key] > max)
+          throw new Error(`${to[key]} is outside the mate's limits (${min} to ${max})`);
+        m.position = { ...m.position, ...to };
       }),
       remove: call("mates.remove", (mate) => {
         world.mates = world.mates.filter((m) => m.handle !== handleOf(mate));
@@ -837,7 +994,13 @@ export function createWorld(manifest, opts = {}) {
     },
     measure: {
       distance: call("measure.distance", () => ({ min: 0 })),
-      clearance: call("measure.clearance", () => []),
+      clearance: call("measure.clearance", (items) => {
+        // (`unmeasured: true` on a part: one the 3D view hasn't drawn)
+        const all = items === undefined || items === null;
+        const missing = (all ? world.parts : needItems(items).map(partOf)).filter((p) => p?.unmeasured);
+        if (missing.length && !all) throw new Error(`couldn't measure ${missing.map((p) => p.name).join(", ")}`);
+        return Object.assign([], { missing: missing.map((p) => p.handle) });
+      }),
     },
     versions: {
       list: call("versions.list", () => world.versions),
@@ -965,7 +1128,7 @@ export function createWorld(manifest, opts = {}) {
       }),
       readSketch: call(
         "ps.readSketch",
-        (sketch) => world.sketches[handleOf(sketch)] ?? { name: "Sketch", entities: [], constraints: [] },
+        (sketch) => world.sketches[handleOf(sketch)] ?? { name: "Sketch", entities: [], constraints: [], solved: true },
       ),
       constrain: call("ps.constrain", (sketch, list) => {
         const key = handleOf(sketch);
@@ -978,6 +1141,43 @@ export function createWorld(manifest, opts = {}) {
         });
       }),
       configuration: call("ps.configuration", () => world.configuration),
+      configure: call("ps.configure", (change) => {
+        const list = world.configuration;
+        if (change?.addList || change?.addCheckbox) {
+          const name = change.addList ?? change.addCheckbox;
+          const id = newHandle("c");
+          if (change.addList) {
+            const options = (change.options ?? []).map((o) => ({ id: o, name: o }));
+            if (!options.length) throw new Error("A list input needs options.");
+            list.push({ id, name, kind: "list", options, default: options[0].id, current: options[0].id });
+          } else list.push({ id, name, kind: "checkbox", default: change.on === true, current: change.on === true });
+          return id;
+        }
+        const find = (ref) => {
+          const x = list.find((y) => y.id === ref || y.name === ref);
+          if (!x) throw new Error(`No configuration input ${ref}.`);
+          return x;
+        };
+        if (change?.show) {
+          for (const [ref, v] of Object.entries(change.show)) {
+            const x = find(ref);
+            const o = x.options?.find((y) => y.id === v || y.name === v);
+            if (x.options && !o) throw new Error(`No option ${v} for ${x.name}.`);
+            x.current = o ? o.id : v;
+          }
+          return null;
+        }
+        const x = find(change?.input);
+        if (change.remove) {
+          list.splice(list.indexOf(x), 1);
+          return null;
+        }
+        if (change.rename) x.name = change.rename;
+        if (change.addOptions) x.options.push(...change.addOptions.map((o) => ({ id: o, name: o })));
+        if (change.removeOption)
+          x.options = x.options.filter((o) => o.id !== change.removeOption && o.name !== change.removeOption);
+        return x.id;
+      }),
       sketchAdd: call("ps.sketchAdd", (sketch, entities) => {
         world.features.find((f) => f.handle === handleOf(sketch)).params.entities.push(...clone(entities));
       }),
@@ -1007,13 +1207,80 @@ export function createWorld(manifest, opts = {}) {
       }),
       moveToFolder: call("ps.moveToFolder", () => {}),
     },
+    assembly: {
+      read: call("assembly.read", () => {
+        if (!world.assemblyData) throw new Error("assembly.read: give the world `assemblyData` in this test.");
+        return world.assemblyData;
+      }),
+    },
+    cam: {
+      parts: call("cam.parts", () => world.camParts.map(camPart)),
+      picked: call("cam.picked", () => {
+        if (!world.camPicked) throw new Error("what is picked in CAM Studio can't be read.");
+        world.camPicking = true;
+        return camPickedNow();
+      }),
+      shape: call("cam.shape", (part) => {
+        const p = world.camParts.find((x) => x.handle === handleOf(part));
+        if (!p) throw new Error("cam.shape: that isn't a part from cam.parts.");
+        return p.shape;
+      }),
+      jobs: call("cam.jobs", () => world.camJobs.map(({ handle, name }) => ({ handle, name }))),
+      job: call("cam.job", (job) => {
+        const j = world.camJobs.find((x) => x.handle === handleOf(job));
+        if (!j) throw new Error("cam.job: that isn't a job.");
+        const parts = j.parts.filter((p) => world.camParts.some((x) => x.handle === p));
+        return { ...j, parts, missing: j.parts.length - parts.length };
+      }),
+      addJob: call("cam.addJob", async (job) => {
+        const j = clone(job);
+        const handle = newHandle("j");
+        const made = { ...j, handle, picked: [], steps: [] };
+        world.camJobs.push(made);
+        const stopped = await camSteps([j, ...j.steps], (s, i) => i && made.steps.push(camStep(s)));
+        return { job: handle, problems: [], stopped };
+      }),
+      addTo: call("cam.addTo", async (job, what) => {
+        const j = world.camJobs.find((x) => x.handle === handleOf(job));
+        if (!j) throw new Error("cam.addTo: that isn't a job.");
+        const { parts, stock, steps } = clone(what);
+        j.parts = [...new Set([...j.parts, ...parts.map(handleOf)])];
+        Object.assign(j.settings.stock, stock);
+        return { problems: [], stopped: await camSteps(steps, (s) => j.steps.push(camStep(s))) };
+      }),
+      repick: call("cam.repick", async (job, what) => {
+        const j = world.camJobs.find((x) => x.handle === handleOf(job));
+        if (!j) throw new Error("cam.repick: that isn't a job.");
+        const { stock, toolpaths } = clone(what);
+        for (const t of toolpaths)
+          if (j.steps[t.step]?.kind !== "toolpath" || j.steps[t.step].name !== t.name)
+            throw new Error(`cam.repick: step ${t.step} isn't the toolpath "${t.name}".`);
+        Object.assign(j.settings.stock, stock);
+        const pick = (t) => Object.assign(j.steps[t.step], { outlines: t.outlines ?? [], holes: t.holes ?? [] });
+        return { problems: [], stopped: await camSteps(toolpaths, pick) };
+      }),
+      stop: call("cam.stop", () => {
+        world.camStopping = true;
+      }),
+      calculate: call("cam.calculate", (job) => {
+        const j = world.camJobs.find((x) => x.handle === handleOf(job));
+        if (!j) throw new Error("cam.calculate: only a job cam.addJob made.");
+        j.calculated = true;
+        return { done: true, stock: true, problems: [] };
+      }),
+      watch: call("cam.watch", (on) => {
+        world.camWatched = on === true;
+      }),
+    },
     files: {
       export: call(
         "files.export",
         (items, format, options = {}) => {
           const hs = needItems(items);
+          if (hs.length > 20) throw new Error("at most 20 parts in one export");
           world.downloads.push({ kind: "export", format, items: hs, to: options.to ?? "download", name: options.name });
-          return options.to === "mod" ? new Uint8Array([1, 2, 3]).buffer : null;
+          const file = () => new Uint8Array([1, 2, 3]).buffer;
+          return options.to === "mod" ? (Array.isArray(items) ? hs.map(file) : file()) : null;
         },
         (_items, _format, options) => (options?.to === "mod" ? "exportData" : "download"),
       ),
@@ -1021,6 +1288,13 @@ export function createWorld(manifest, opts = {}) {
         world.downloads.push({ kind: "save", name, data: clone(data) });
       }),
       pick: call("files.pick", () => world.nextPick?.file ?? null),
+      cancelExports: call("files.cancelExports", () => {}),
+      create: call("files.create", (name) => writing("file", String(name))),
+      createFolder: call("files.createFolder", (name, options = {}) => {
+        const to = options.to ?? "folder";
+        if (to !== "folder" && to !== "zip") throw new Error('files.createFolder: to is "folder" or "zip"');
+        return to === "folder" && world.closesPicker ? null : writing(to, String(name));
+      }),
     },
     net: {
       fetch: call("net.fetch", (url, init) => {
@@ -1073,10 +1347,27 @@ export function createWorld(manifest, opts = {}) {
       removeToolbarButton: call("ui.removeToolbarButton", (id) => {
         delete world.toolbar[id];
       }),
+      addPopupButton: call("ui.addPopupButton", (o) => {
+        if (typeof o?.onClick !== "function" || !o.id || !o.label)
+          throw new Error("a popup button needs an id, a label and an onClick");
+        const background = (manifest.network ?? []).filter((n) => n.background).map((n) => n.host);
+        for (const h of [o.host, ...(o.items ?? []).map((i) => i.host)])
+          if (h && !background.includes(h))
+            throw new Error(`${h}: only a host marked "background" in mod.json's network`);
+        if (Object.keys(world.popup).length >= 2 && !world.popup[o.id])
+          throw new Error("at most 2 popup buttons per mod");
+        world.popup[o.id] = o;
+      }),
+      removePopupButton: call("ui.removePopupButton", (id) => {
+        delete world.popup[id];
+      }),
       card: call("ui.card", (spec) => {
         const entry = card(spec, "card");
         world.cards.push(entry);
         return {
+          update: async (changes) => {
+            if (world.cards.includes(entry)) Object.assign(entry, card({ ...entry.raw, ...changes }, "card"));
+          },
           close: async () => {
             world.cards = world.cards.filter((c) => c !== entry);
           },
@@ -1114,9 +1405,12 @@ export function createWorld(manifest, opts = {}) {
     },
     settings: {
       get: call("settings.get", (id) => settingValues[id] ?? null),
+      open: call("settings.open", () => {
+        world.settingsOpened++;
+      }),
     },
     storage: {
-      get: call("storage.get", (key) => world.storage[key] ?? null),
+      get: call("storage.get", (key) => world.storage[key]),
       set: call("storage.set", (key, value) => {
         world.storage[key] = clone(value);
         if (storageSize() > STORAGE_MAX) throw new Error("Storage is full (100 KB).");
@@ -1225,6 +1519,26 @@ export function createWorld(manifest, opts = {}) {
     for (const fn of handlers.selection) await fn(clone(items));
     await settle();
   };
+  /** Presses the mod's popup button, or an item of its list. */
+  world.pressPopup = async (id, item = null) => {
+    const b = world.popup[id];
+    if (!b) throw new Error(`No popup button "${id}".`);
+    const here = (w) => !w || w === "any" || w === world.tab;
+    const items = (b.items ?? []).filter((i) => here(i.where));
+    if (!here(b.where) || (b.items?.length ? !items.some((i) => i.id === item) : item !== null))
+      throw new Error(`The popup doesn't show ${item ? `"${item}"` : "it"} here.`);
+    await asClick(() => b.onClick(item));
+    await settle();
+  };
+  /** Presses a button of a `tree` row on an open card, the panel or the window. */
+  world.pressRow = async (title, rowId, buttonId) => {
+    const row = (openOne(title)?.raw.tree ?? []).find((r) => r.id === rowId);
+    const button = (row?.buttons ?? []).find((b) => b.id === buttonId);
+    if (!button) throw new Error(`No button "${buttonId}" on a row "${rowId}".`);
+    if (button.disabled) throw new Error(`The button "${buttonId}" is off.`);
+    await asClick(() => button.onClick?.({}));
+    await settle();
+  };
   /** The mod's lines that show for the current selection (`match`, then `when`). */
   world.visibleLines = async () => {
     const items = world.selection.map(itemOf);
@@ -1314,7 +1628,7 @@ export function createWorld(manifest, opts = {}) {
     for (const c of open) c.closed = true;
     for (const l of laters) if (!l.used) l.voided = true;
   };
-  /** The person clicks a shape (its `id`) in a drawing on a card's title, the panel (`"panel"`) or the window (`"window"`). */
+  /** The person clicks a shape (its `id`), or draws a box round some (a list of ids), in a drawing on a card's title, the panel (`"panel"`) or the window (`"window"`). */
   world.pick = async (title, id) => {
     const entry =
       title === "panel"
@@ -1322,9 +1636,9 @@ export function createWorld(manifest, opts = {}) {
         : title === "window"
           ? world.window
           : [...world.cards].reverse().find((c) => c.raw.title === title);
-    const onPick = entry?.raw.drawing?.onPick;
-    if (!onPick) throw new Error(`Nothing to pick on ${title}.`);
-    await asClick(() => onPick(String(id)));
+    const { onPick, onPickBox } = entry?.raw.drawing ?? {};
+    if (!(Array.isArray(id) ? onPickBox : onPick)) throw new Error(`Nothing to pick on ${title}.`);
+    await asClick(() => (Array.isArray(id) ? onPickBox(id.map(String)) : onPick(String(id))));
     await settle();
   };
   /** The person picks the menu item `id` on Onshape's right-click menu (with what's selected). */
@@ -1389,6 +1703,17 @@ export function createWorld(manifest, opts = {}) {
       ...changes,
     };
     for (const fn of handlers.change) await fn(clone(full));
+    await settle();
+  };
+  /** The person presses OK in a part of a job in CAM Studio: `{ kind, name, settings, picked }`. */
+  world.camSaves = async (step) => {
+    if (world.camWatched) for (const fn of handlers["cam-saved"]) await fn(clone(step));
+    await settle();
+  };
+  /** The person picks these parts (their handles) in CAM Studio's 3D view, in place of what was picked. */
+  world.camPicks = async (handles) => {
+    world.camPicked = handles;
+    if (world.camPicking) for (const fn of handlers["cam-picked"]) await fn(clone(camPickedNow()));
     await settle();
   };
   /** The person goes to another tab. */

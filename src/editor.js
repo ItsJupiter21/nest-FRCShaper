@@ -1,0 +1,237 @@
+// The "Your sheets" panel: makes and changes the person's own sheets and their no-go zones (sheets.js), kept in the mod's storage
+// under "sheets", where FRCShaper's own settings page lists, downloads, uploads and removes them (mod.json's `saved` setting).
+import * as Sheets from "./sheets.js";
+
+const NEW = "new"; // the Sheet field's choice for one that isn't saved yet (a saved one is "s0", "s1", …)
+const FRESH = { name: "", width: 1000, height: 600, zones: [] };
+const ZONES = {
+  strip: { kind: "strip", side: "right", depth: 100 },
+  rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
+  circle: { kind: "circle", x: 25, y: 25, diameter: 20 },
+};
+
+/**
+ * `api`: frcshaper. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved(name)`: a sheet was saved.
+ */
+export function createEditor({ api, read, write, saved }) {
+  let panel = null;
+  let names = []; // the saved sheets' names, in the Sheet field's order
+  let broken = [];
+  let was = null; // the saved sheet being changed; null for a new one
+  let draft = structuredClone(FRESH);
+  let zone = -1;
+  let said = "";
+  let saving = false;
+
+  const mm = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
+  const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
+
+  function fields() {
+    const out = [
+      pick("which", "Sheet", was === null ? NEW : `s${names.indexOf(was)}`, { ...Object.fromEntries(names.map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
+      { id: "name", type: "text", label: "Name", value: draft.name },
+      mm("width", "Width", draft.width, Sheets.SIDE),
+      mm("height", "Height", draft.height, Sheets.SIDE),
+    ];
+    const z = draft.zones[zone];
+    if (!z) return out;
+    const place = { min: -Sheets.ZONE.max, max: Sheets.ZONE.max };
+    out.push(
+      pick("zone", "No-go zone", `z${zone}`, Object.fromEntries(draft.zones.map((q, i) => [`z${i}`, Sheets.zoneName(q, i)]))),
+      pick("kind", "Kind", z.kind, Sheets.KINDS),
+    );
+    if (z.kind === "strip") out.push(pick("side", "Side", z.side, Sheets.SIDES), mm("depth", "Depth", z.depth, Sheets.ZONE));
+    else {
+      const at = z.kind === "circle" ? "its middle" : "its lower left corner";
+      out.push(mm("x", `X of ${at}`, z.x, place), mm("y", `Y of ${at}`, z.y, place));
+      if (z.kind === "circle") out.push(mm("diameter", "Diameter", z.diameter, Sheets.ZONE));
+      else out.push(mm("zoneWidth", "Zone width", z.width, Sheets.ZONE), mm("zoneHeight", "Zone height", z.height, Sheets.ZONE));
+      out.push({ id: "repeat", type: "switch", label: "Repeat in a row", value: !!z.repeat });
+      if (z.repeat)
+        out.push(
+          { id: "count", type: "number", label: "How many", value: z.repeat.count, ...Sheets.REPEAT },
+          mm("stepX", "Step along X", z.repeat.stepX, place),
+          mm("stepY", "Step along Y", z.repeat.stepY, place),
+        );
+    }
+    return out;
+  }
+
+  const body = () =>
+    [
+      "Places are measured from the sheet's lower left corner.",
+      said,
+      ...broken.map((b) => `"${b.name}" can't be used: ${b.problem}`),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  const drawing = () => ({
+    ...Sheets.sheetDrawing(draft, zone),
+    onPick: (id) => {
+      const i = Number(id.slice(4));
+      if (!draft.zones[i]) return;
+      zone = i;
+      return draw();
+    },
+  });
+  const buttons = () => [
+    { id: "save", label: "Save", disabled: saving, onClick: (v) => save(v) },
+    {
+      id: "add",
+      label: "Add a no-go zone",
+      disabled: draft.zones.length >= Sheets.MAX_ZONES,
+      onClick: (v) => {
+        take(v);
+        draft.zones.push({ ...ZONES.strip });
+        zone = draft.zones.length - 1;
+        return draw();
+      },
+    },
+    {
+      id: "remove",
+      label: "Remove this zone",
+      disabled: zone < 0,
+      onClick: (v) => {
+        take(v);
+        draft.zones.splice(zone, 1);
+        zone = Math.min(zone, draft.zones.length - 1);
+        return draw();
+      },
+    },
+    {
+      id: "copy",
+      label: "Duplicate",
+      disabled: was === null,
+      onClick: (v) => {
+        take(v);
+        was = null;
+        draft.name = `${draft.name} copy`;
+        said = "A copy: change it, then Save.";
+        return draw();
+      },
+    },
+    { id: "files", label: "Download, upload, remove…", onClick: () => api.settings.open() },
+  ];
+
+  const spec = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), onChange: change, onClose: () => (panel = null) });
+  /** All of it: other fields, or other values in them. */
+  const draw = () => panel?.update(spec());
+  /** All but the fields: the person may be typing in one. */
+  const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
+
+  /** The fields' values into the draft. true: the panel needs other fields. (A number out of its range isn't in `v`: the last good one stays.) */
+  function take(v) {
+    const put = (o, key, value) => typeof value === typeof o[key] && (o[key] = value);
+    put(draft, "name", v.name);
+    put(draft, "width", v.width);
+    put(draft, "height", v.height);
+    let other = false;
+    const z = draft.zones[zone];
+    // (values of another zone's fields, from before the panel showed this one's, aren't this one's)
+    if (z && v.zone === `z${zone}`) {
+      if (v.kind !== z.kind && Object.hasOwn(ZONES, v.kind)) {
+        draft.zones[zone] = { ...ZONES[v.kind] };
+        return true;
+      }
+      if (z.kind === "strip") {
+        if (Object.hasOwn(Sheets.SIDES, v.side) && v.side !== z.side) [z.side, other] = [v.side, true]; // (the zone's name has it)
+        put(z, "depth", v.depth);
+      } else {
+        for (const k of ["x", "y", "diameter"]) put(z, k, v[k]);
+        put(z, "width", v.zoneWidth);
+        put(z, "height", v.zoneHeight);
+        if (typeof v.repeat === "boolean" && v.repeat !== !!z.repeat) {
+          if (v.repeat) z.repeat = { count: 2, stepX: 100, stepY: 0 };
+          else delete z.repeat;
+          other = true;
+        } else if (z.repeat) {
+          put(z.repeat, "count", v.count);
+          put(z.repeat, "stepX", v.stepX);
+          put(z.repeat, "stepY", v.stepY);
+        }
+      }
+    }
+    return other;
+  }
+
+  async function change(v) {
+    said = "";
+    const shown = was === null ? NEW : `s${names.indexOf(was)}`;
+    if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : names[Number(v.which.slice(1))]);
+    const other = take(v);
+    const next = typeof v.zone === "string" ? Number(v.zone.slice(1)) : zone;
+    if (next !== zone && draft.zones[next]) {
+      zone = next;
+      return draw();
+    }
+    return other ? draw() : redraw();
+  }
+
+  /** Shows a saved sheet (null: a new one). */
+  async function choose(name) {
+    await load();
+    const sheet = sheets.find((s) => s.name === name);
+    was = sheet ? sheet.name : null;
+    draft = structuredClone(sheet ?? FRESH);
+    zone = draft.zones.length ? 0 : -1;
+    return draw();
+  }
+
+  let sheets = [];
+  async function load() {
+    ({ sheets, broken } = Sheets.readSheets(await read()));
+    names = sheets.map((s) => s.name);
+  }
+
+  async function save(v) {
+    if (saving) return;
+    take(v);
+    // (an empty number, or one out of its range, isn't in `v`: said, not saved as what it was before)
+    const missing = fields().filter((f) => f.type === "number" && typeof v[f.id] !== "number");
+    if (missing.length) {
+      said = `Not saved: ${missing.map((f) => f.label).join(", ")} ${missing.length > 1 ? "are" : "is"} empty or out of range.`;
+      return redraw();
+    }
+    saving = true;
+    try {
+      const put = Sheets.putSheet(await read(), draft, was);
+      if (put.problem) said = put.problem;
+      else {
+        await write(put.items);
+        was = put.sheet.name;
+        draft = structuredClone(put.sheet);
+        await load();
+        said = `Saved. "${was}" is in the Sheet choices now.`;
+        await saved(was);
+      }
+    } catch (e) {
+      said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
+    } finally {
+      saving = false;
+    }
+    return draw();
+  }
+
+  return {
+    async open() {
+      said = "";
+      await load();
+      // (what was being changed stays; the first time, the first sheet)
+      if (was !== null && !names.includes(was)) was = null;
+      if (panel) return draw();
+      if (was === null && !draft.name && names.length) {
+        was = names[0];
+        draft = structuredClone(sheets[0]);
+        zone = draft.zones.length ? 0 : -1;
+      }
+      panel = await api.ui.panel(spec());
+    },
+    /** The saved sheets changed on FRCShaper's settings page. */
+    async changed() {
+      if (!panel) return;
+      await load();
+      if (was !== null && !names.includes(was)) was = null; // (removed there: what is shown can be saved again)
+      return draw();
+    },
+  };
+}

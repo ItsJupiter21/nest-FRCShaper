@@ -3514,14 +3514,14 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
     let all = [];
     for (const z of zonesOn(data, sheet)) {
       const loops = partLoops(z, "coarse");
-      const own = clip(ClipType.ctUnion, [loops.outline, ...loops.holes].map(toC));
+      const own2 = clip(ClipType.ctUnion, [loops.outline, ...loops.holes].map(toC));
       const grown = new ClipperLib.Paths();
       if (by > 0) {
         const o = new ClipperLib.ClipperOffset(2, 0.25 * S);
-        o.AddPaths(own, JoinType.jtMiter, EndType.etClosedPolygon);
+        o.AddPaths(own2, JoinType.jtMiter, EndType.etClosedPolygon);
         o.Execute(grown, by * S);
       }
-      all = all.concat(by > 0 ? grown : own);
+      all = all.concat(by > 0 ? grown : own2);
     }
     return all.length ? clip(ClipType.ctIntersection, clip(ClipType.ctUnion, all), [rect(...box2)]) : [];
   }
@@ -3953,7 +3953,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             if (!polygon || polygon.length < 3) {
               return null;
             }
-            var inside = false;
+            var inside2 = false;
             var offsetx = polygon.offsetx || 0;
             var offsety = polygon.offsety || 0;
             for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -3971,9 +3971,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                 continue;
               }
               var intersect = yi > point.y != yj > point.y && point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi;
-              if (intersect) inside = !inside;
+              if (intersect) inside2 = !inside2;
             }
-            return inside;
+            return inside2;
           },
           // returns the area of the polygon, assuming no self-intersections
           // a negative area indicates counter-clockwise winding direction
@@ -4464,7 +4464,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           },
           // searches for an arrangement of A and B such that they do not overlap
           // if an NFP is given, only search for startpoints that have not already been traversed in the given NFP
-          searchStartPoint: function(A, B, inside, NFP) {
+          searchStartPoint: function(A, B, inside2, NFP) {
             A = A.slice(0);
             B = B.slice(0);
             if (A[0] != A[A.length - 1]) {
@@ -4491,7 +4491,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     return null;
                   }
                   var startPoint = { x: B.offsetx, y: B.offsety };
-                  if ((Binside && inside || !Binside && !inside) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                  if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                     return startPoint;
                   }
                   var vx = A[i + 1].x - A[i].x;
@@ -4527,7 +4527,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     }
                   }
                   startPoint = { x: B.offsetx, y: B.offsety };
-                  if ((Binside && inside || !Binside && !inside) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                  if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                     return startPoint;
                   }
                 }
@@ -4615,7 +4615,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           // given a static polygon A and a movable polygon B, compute a no fit polygon by orbiting B about A
           // if the inside flag is set, B is orbited inside of A rather than outside
           // if the searchEdges flag is set, all edges of A are explored for NFPs - multiple 
-          noFitPolygon: function(A, B, inside, searchEdges) {
+          noFitPolygon: function(A, B, inside2, searchEdges) {
             if (!A || A.length < 3 || !B || B.length < 3) {
               return null;
             }
@@ -4640,7 +4640,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                 maxBindex = i;
               }
             }
-            if (!inside) {
+            if (!inside2) {
               var startpoint = {
                 x: A[minAindex].x - B[maxBindex].x,
                 y: A[minAindex].y - B[maxBindex].y
@@ -4821,7 +4821,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               if (!searchEdges) {
                 break;
               }
-              startpoint = this.searchStartPoint(A, B, inside, NFPlist);
+              startpoint = this.searchStartPoint(A, B, inside2, NFPlist);
             }
             return NFPlist;
           },
@@ -12952,8 +12952,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     return { ok: true, thickness: t, parts: picks.map((p) => p.part), label: picks.length === 1 ? `Nest every ${length(t, units2, 3)} part on sheets` : "Nest on sheets" };
   }
   var trim = (n, places) => String(Number(n.toFixed(places)));
-  function length(mm, units2, places = units2 === "in" ? 3 : 2) {
-    return units2 === "in" ? `${trim(mm / IN, places)} in` : `${trim(mm, places)} mm`;
+  function length(mm2, units2, places = units2 === "in" ? 3 : 2) {
+    return units2 === "in" ? `${trim(mm2 / IN, places)} in` : `${trim(mm2, places)} mm`;
   }
   var count = (n) => Math.round(n).toLocaleString("en-US");
   var SHEETS = [
@@ -12970,11 +12970,23 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (sheet.label) return sheet.label;
     return units2 === "in" ? `${trim(sheet.w / IN, 1)} \xD7 ${trim(sheet.h / IN, 1)} in` : `${trim(sheet.w, 1)} \xD7 ${trim(sheet.h, 1)}`;
   }
-  function sheetsOnOffer(own) {
-    const row = Array.isArray(own) ? own[0] : null;
+  function sheetsOnOffer(own2, saved = []) {
+    const row = Array.isArray(own2) ? own2[0] : null;
     const w = Number(row?.w), h = Number(row?.h);
     const ok = w >= 50 && w <= 1e4 && h >= 50 && h <= 1e4;
-    return ok ? [...SHEETS, { id: "own", w, h }] : SHEETS;
+    return [...SHEETS, ...ok ? [{ id: "own", w, h }] : [], ...saved];
+  }
+  function layoutRefs({ released, linked, byName, zones }) {
+    if (linked) return [{ ref: linked, zones: !!zones }];
+    const own2 = released.filter((r) => r.zones || !zones);
+    return zones ? own2 : [...own2, { ref: byName, zones: false }];
+  }
+  function zonesIn(text) {
+    try {
+      return JSON.parse(text).settings.keepOut?.length ?? 0;
+    } catch {
+      return 0;
+    }
   }
   var SPACING_MM = [2, 3, 5, 7, 10, 12, 15, 20];
   var SPACING_IN = [
@@ -13000,7 +13012,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (m) return { mm: Number(m[1]) * 254 / (Number(m[2]) * 10), expr: `(${m[1]}/${m[2]}) in` };
     return null;
   }
-  var lengthExpr = (mm) => `${trim(mm, 6)} mm`;
+  var lengthExpr = (mm2) => `${trim(mm2, 6)} mm`;
   function linePills({ picks, thickness, units: units2, sheets, sheetDefault }) {
     const pills = [];
     if (picks >= 2)
@@ -13022,7 +13034,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
     return pills;
   }
-  function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin }) {
+  function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles }) {
     const params = {
       pick: every ? "THICKNESS" : "PICK",
       width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
@@ -13033,6 +13045,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     };
     if (every) params.thickness = lengthExpr(thickness);
     else params.items = parts.map((part) => ({ part, copies: 1 }));
+    if (zones?.length) params.zones = zones;
+    if (partsInHoles !== void 0) params.partsInHoles = partsInHoles;
     return params;
   }
   var isSheetLayout = (f) => f.type === "sheetLayout";
@@ -13288,6 +13302,334 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         win = opened;
         await render2();
         return true;
+      }
+    };
+  }
+
+  // src/sheets.js
+  var SHEET_FORMAT = "nest-sheet 1";
+  var MAX_SHEETS = 20;
+  var MAX_ZONES = 50;
+  var SIDE = { min: 50, max: 1e4 };
+  var ZONE = { min: 0.1, max: 1e4 };
+  var REPEAT = { min: 2, max: 100 };
+  var NAME_MAX = 34;
+  var KINDS = { strip: "Side strip", rectangle: "Rectangle", circle: "Circle" };
+  var SIDES = { right: "Right", left: "Left", top: "Top", bottom: "Bottom" };
+  var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  var inside = (v, { min, max }) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+  var own = (o, k) => typeof k === "string" && Object.hasOwn(o, k);
+  var PLACE = { min: -ZONE.max, max: ZONE.max };
+  function readZone(z) {
+    if (!isObject(z) || !own(KINDS, z.kind)) return "its kind isn't strip, rectangle or circle";
+    if (z.kind === "strip") {
+      if (!own(SIDES, z.side)) return "its side isn't left, right, top or bottom";
+      return inside(z.depth, ZONE) ? { kind: "strip", side: z.side, depth: z.depth } : "its depth isn't right";
+    }
+    if (!inside(z.x, PLACE) || !inside(z.y, PLACE)) return "its place (x, y) isn't right";
+    const zone = { kind: z.kind, x: z.x, y: z.y };
+    for (const k of z.kind === "circle" ? ["diameter"] : ["width", "height"]) {
+      if (!inside(z[k], ZONE)) return `its ${k} isn't right`;
+      zone[k] = z[k];
+    }
+    if (z.repeat !== void 0) {
+      const r = z.repeat;
+      if (!isObject(r) || !Number.isInteger(r.count) || !inside(r.count, REPEAT)) return `its repeat count isn't ${REPEAT.min} to ${REPEAT.max}`;
+      if (!inside(r.stepX, PLACE) || !inside(r.stepY, PLACE)) return "its repeat steps aren't right";
+      zone.repeat = { count: r.count, stepX: r.stepX, stepY: r.stepY };
+    }
+    return zone;
+  }
+  function stripsOf(zones) {
+    const s = { left: 0, right: 0, top: 0, bottom: 0 };
+    for (const z of zones) if (z.kind === "strip") s[z.side] = Math.max(s[z.side], z.depth);
+    return s;
+  }
+  function readSheet(v) {
+    if (!isObject(v) || v.format !== SHEET_FORMAT) return { problem: "It isn't a sheet of this version of Nest." };
+    const name = typeof v.name === "string" ? v.name.trim() : "";
+    if (!name || name.length > NAME_MAX) return { problem: `Give it a name of at most ${NAME_MAX} characters.` };
+    if (!inside(v.width, SIDE) || !inside(v.height, SIDE)) return { problem: `Its width and height have to be ${SIDE.min} to ${SIDE.max} mm.` };
+    const list = v.zones ?? [];
+    if (!Array.isArray(list)) return { problem: "Its no-go zones aren't a list." };
+    if (list.length > MAX_ZONES) return { problem: `It has more than ${MAX_ZONES} no-go zones.` };
+    const zones = list.map(readZone);
+    const bad = zones.findIndex((z) => typeof z === "string");
+    if (bad >= 0) return { problem: `No-go zone ${bad + 1}: ${zones[bad]}.` };
+    const s = stripsOf(zones);
+    if (s.left + s.right >= v.width || s.top + s.bottom >= v.height) return { problem: "Its side strips cover the whole sheet." };
+    return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones } };
+  }
+  function readSheets(stored) {
+    const sheets = [], broken = [], names = /* @__PURE__ */ new Set();
+    for (const item of Array.isArray(stored) ? stored : []) {
+      const { sheet, problem } = readSheet(item);
+      const name = sheet?.name ?? String(item?.name ?? "A sheet without a name").slice(0, NAME_MAX);
+      if (problem) broken.push({ name, problem });
+      else if (names.has(name)) broken.push({ name, problem: "Another sheet has this name." });
+      else names.add(name) && sheets.push(sheet);
+    }
+    return { sheets, broken };
+  }
+  function putSheet(stored, draft, was = null) {
+    const { sheet, problem } = readSheet({ ...draft, format: SHEET_FORMAT });
+    if (problem) return { problem };
+    const items = Array.isArray(stored) ? stored : [];
+    const nameOf2 = (x) => typeof x?.name === "string" ? x.name.trim() : null;
+    const at = was === null ? -1 : items.findIndex((x) => nameOf2(x) === was);
+    if (items.some((x, i) => i !== at && nameOf2(x) === sheet.name)) return { problem: `You already have a sheet called "${sheet.name}".` };
+    if (at < 0 && items.length >= MAX_SHEETS) return { problem: `There's room for ${MAX_SHEETS} sheets. Remove one first.` };
+    return { sheet, items: at < 0 ? [...items, sheet] : items.map((x, i) => i === at ? sheet : x) };
+  }
+  var offered = (sheet) => ({ id: `saved:${sheet.name}`, label: sheet.name, w: sheet.width, h: sheet.height, zones: sheet.zones });
+  var mm = (v) => `${Number(v.toFixed(6))} mm`;
+  var zoneRows = (zones) => zones.map((z) => {
+    if (z.kind === "strip") return { zoneKind: "STRIP", zoneSide: z.side.toUpperCase(), zoneDepth: mm(z.depth) };
+    return {
+      zoneKind: z.kind.toUpperCase(),
+      zoneX: mm(z.x),
+      zoneY: mm(z.y),
+      ...z.kind === "circle" ? { zoneDiameter: mm(z.diameter) } : { zoneWidth: mm(z.width), zoneHeight: mm(z.height) },
+      zoneRepeat: !!z.repeat,
+      ...z.repeat ? { zoneCount: String(z.repeat.count), zoneStepX: mm(z.repeat.stepX), zoneStepY: mm(z.repeat.stepY) } : {}
+    };
+  });
+  var exportedZones = (zones) => Object.values(stripsOf(zones)).filter((d) => d > 0).length + zones.reduce((n, z) => n + (z.kind === "strip" ? 0 : z.repeat?.count ?? 1), 0);
+  function sheetDrawing({ width: W2, height: H, zones }, chosen = -1) {
+    const shapes = [{ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, scale: true }];
+    zones.forEach((z, i) => {
+      const look = { fill: i === chosen ? "accent" : "text", fillOpacity: i === chosen ? 0.45 : 0.2, id: `zone${i}`, label: zoneName(z, i) };
+      const rect2 = (x, y, w, h) => shapes.push({ kind: "polygon", points: [x, y, x + w, y, x + w, y + h, x, y + h], ...look });
+      if (z.kind === "strip") {
+        const d = z.depth;
+        if (z.side === "left") rect2(0, 0, d, H);
+        else if (z.side === "right") rect2(W2 - d, 0, d, H);
+        else if (z.side === "bottom") rect2(0, 0, W2, d);
+        else rect2(0, H - d, W2, d);
+        return;
+      }
+      for (let k = 0; k < (z.repeat?.count ?? 1); k++) {
+        const x = z.x + k * (z.repeat?.stepX ?? 0), y = z.y + k * (z.repeat?.stepY ?? 0);
+        if (z.kind === "rectangle") rect2(x, y, z.width, z.height);
+        else {
+          const r = z.diameter / 2, points = [];
+          for (let a = 0; a < 24; a++) points.push(x + r * Math.cos(a * Math.PI / 12), y + r * Math.sin(a * Math.PI / 12));
+          shapes.push({ kind: "polygon", points, ...look });
+        }
+      }
+    });
+    return { shapes, view: [-0.03 * W2, -0.03 * W2, 1.06 * W2, H + 0.06 * W2], height: 260 };
+  }
+  var short = (v) => String(Number(v.toFixed(1)));
+  var zoneName = (z, i) => `${i + 1}. ${z.kind === "strip" ? `${SIDES[z.side]} side strip` : KINDS[z.kind]}${z.repeat ? `, ${short(z.repeat.count)} in a row` : ""}`;
+
+  // src/editor.js
+  var NEW = "new";
+  var FRESH = { name: "", width: 1e3, height: 600, zones: [] };
+  var ZONES = {
+    strip: { kind: "strip", side: "right", depth: 100 },
+    rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
+    circle: { kind: "circle", x: 25, y: 25, diameter: 20 }
+  };
+  function createEditor({ api, read, write, saved }) {
+    let panel = null;
+    let names = [];
+    let broken = [];
+    let was = null;
+    let draft = structuredClone(FRESH);
+    let zone = -1;
+    let said = "";
+    let saving = false;
+    const mm2 = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
+    const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
+    function fields() {
+      const out = [
+        pick("which", "Sheet", was === null ? NEW : `s${names.indexOf(was)}`, { ...Object.fromEntries(names.map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
+        { id: "name", type: "text", label: "Name", value: draft.name },
+        mm2("width", "Width", draft.width, SIDE),
+        mm2("height", "Height", draft.height, SIDE)
+      ];
+      const z = draft.zones[zone];
+      if (!z) return out;
+      const place2 = { min: -ZONE.max, max: ZONE.max };
+      out.push(
+        pick("zone", "No-go zone", `z${zone}`, Object.fromEntries(draft.zones.map((q, i) => [`z${i}`, zoneName(q, i)]))),
+        pick("kind", "Kind", z.kind, KINDS)
+      );
+      if (z.kind === "strip") out.push(pick("side", "Side", z.side, SIDES), mm2("depth", "Depth", z.depth, ZONE));
+      else {
+        const at = z.kind === "circle" ? "its middle" : "its lower left corner";
+        out.push(mm2("x", `X of ${at}`, z.x, place2), mm2("y", `Y of ${at}`, z.y, place2));
+        if (z.kind === "circle") out.push(mm2("diameter", "Diameter", z.diameter, ZONE));
+        else out.push(mm2("zoneWidth", "Zone width", z.width, ZONE), mm2("zoneHeight", "Zone height", z.height, ZONE));
+        out.push({ id: "repeat", type: "switch", label: "Repeat in a row", value: !!z.repeat });
+        if (z.repeat)
+          out.push(
+            { id: "count", type: "number", label: "How many", value: z.repeat.count, ...REPEAT },
+            mm2("stepX", "Step along X", z.repeat.stepX, place2),
+            mm2("stepY", "Step along Y", z.repeat.stepY, place2)
+          );
+      }
+      return out;
+    }
+    const body = () => [
+      "Places are measured from the sheet's lower left corner.",
+      said,
+      ...broken.map((b) => `"${b.name}" can't be used: ${b.problem}`)
+    ].filter(Boolean).join("\n");
+    const drawing = () => ({
+      ...sheetDrawing(draft, zone),
+      onPick: (id) => {
+        const i = Number(id.slice(4));
+        if (!draft.zones[i]) return;
+        zone = i;
+        return draw();
+      }
+    });
+    const buttons = () => [
+      { id: "save", label: "Save", disabled: saving, onClick: (v) => save(v) },
+      {
+        id: "add",
+        label: "Add a no-go zone",
+        disabled: draft.zones.length >= MAX_ZONES,
+        onClick: (v) => {
+          take(v);
+          draft.zones.push({ ...ZONES.strip });
+          zone = draft.zones.length - 1;
+          return draw();
+        }
+      },
+      {
+        id: "remove",
+        label: "Remove this zone",
+        disabled: zone < 0,
+        onClick: (v) => {
+          take(v);
+          draft.zones.splice(zone, 1);
+          zone = Math.min(zone, draft.zones.length - 1);
+          return draw();
+        }
+      },
+      {
+        id: "copy",
+        label: "Duplicate",
+        disabled: was === null,
+        onClick: (v) => {
+          take(v);
+          was = null;
+          draft.name = `${draft.name} copy`;
+          said = "A copy: change it, then Save.";
+          return draw();
+        }
+      },
+      { id: "files", label: "Download, upload, remove\u2026", onClick: () => api.settings.open() }
+    ];
+    const spec2 = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), onChange: change, onClose: () => panel = null });
+    const draw = () => panel?.update(spec2());
+    const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
+    function take(v) {
+      const put = (o, key, value) => typeof value === typeof o[key] && (o[key] = value);
+      put(draft, "name", v.name);
+      put(draft, "width", v.width);
+      put(draft, "height", v.height);
+      let other = false;
+      const z = draft.zones[zone];
+      if (z && v.zone === `z${zone}`) {
+        if (v.kind !== z.kind && Object.hasOwn(ZONES, v.kind)) {
+          draft.zones[zone] = { ...ZONES[v.kind] };
+          return true;
+        }
+        if (z.kind === "strip") {
+          if (Object.hasOwn(SIDES, v.side) && v.side !== z.side) [z.side, other] = [v.side, true];
+          put(z, "depth", v.depth);
+        } else {
+          for (const k of ["x", "y", "diameter"]) put(z, k, v[k]);
+          put(z, "width", v.zoneWidth);
+          put(z, "height", v.zoneHeight);
+          if (typeof v.repeat === "boolean" && v.repeat !== !!z.repeat) {
+            if (v.repeat) z.repeat = { count: 2, stepX: 100, stepY: 0 };
+            else delete z.repeat;
+            other = true;
+          } else if (z.repeat) {
+            put(z.repeat, "count", v.count);
+            put(z.repeat, "stepX", v.stepX);
+            put(z.repeat, "stepY", v.stepY);
+          }
+        }
+      }
+      return other;
+    }
+    async function change(v) {
+      said = "";
+      const shown = was === null ? NEW : `s${names.indexOf(was)}`;
+      if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : names[Number(v.which.slice(1))]);
+      const other = take(v);
+      const next = typeof v.zone === "string" ? Number(v.zone.slice(1)) : zone;
+      if (next !== zone && draft.zones[next]) {
+        zone = next;
+        return draw();
+      }
+      return other ? draw() : redraw();
+    }
+    async function choose(name) {
+      await load();
+      const sheet = sheets.find((s) => s.name === name);
+      was = sheet ? sheet.name : null;
+      draft = structuredClone(sheet ?? FRESH);
+      zone = draft.zones.length ? 0 : -1;
+      return draw();
+    }
+    let sheets = [];
+    async function load() {
+      ({ sheets, broken } = readSheets(await read()));
+      names = sheets.map((s) => s.name);
+    }
+    async function save(v) {
+      if (saving) return;
+      take(v);
+      const missing = fields().filter((f) => f.type === "number" && typeof v[f.id] !== "number");
+      if (missing.length) {
+        said = `Not saved: ${missing.map((f) => f.label).join(", ")} ${missing.length > 1 ? "are" : "is"} empty or out of range.`;
+        return redraw();
+      }
+      saving = true;
+      try {
+        const put = putSheet(await read(), draft, was);
+        if (put.problem) said = put.problem;
+        else {
+          await write(put.items);
+          was = put.sheet.name;
+          draft = structuredClone(put.sheet);
+          await load();
+          said = `Saved. "${was}" is in the Sheet choices now.`;
+          await saved(was);
+        }
+      } catch (e) {
+        said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
+      } finally {
+        saving = false;
+      }
+      return draw();
+    }
+    return {
+      async open() {
+        said = "";
+        await load();
+        if (was !== null && !names.includes(was)) was = null;
+        if (panel) return draw();
+        if (was === null && !draft.name && names.length) {
+          was = names[0];
+          draft = structuredClone(sheets[0]);
+          zone = draft.zones.length ? 0 : -1;
+        }
+        panel = await api.ui.panel(spec2());
+      },
+      /** The saved sheets changed on FRCShaper's settings page. */
+      async changed() {
+        if (!panel) return;
+        await load();
+        if (was !== null && !names.includes(was)) was = null;
+        return draw();
       }
     };
   }
@@ -17213,7 +17555,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             if (!polygon || polygon.length < 3) {
               return null;
             }
-            var inside2 = false;
+            var inside22 = false;
             var offsetx = polygon.offsetx || 0;
             var offsety = polygon.offsety || 0;
             for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -17231,9 +17573,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                 continue;
               }
               var intersect = yi > point.y != yj > point.y && point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi;
-              if (intersect) inside2 = !inside2;
+              if (intersect) inside22 = !inside22;
             }
-            return inside2;
+            return inside22;
           },
           // returns the area of the polygon, assuming no self-intersections
           // a negative area indicates counter-clockwise winding direction
@@ -17724,7 +18066,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           },
           // searches for an arrangement of A and B such that they do not overlap
           // if an NFP is given, only search for startpoints that have not already been traversed in the given NFP
-          searchStartPoint: function(A, B, inside2, NFP) {
+          searchStartPoint: function(A, B, inside22, NFP) {
             A = A.slice(0);
             B = B.slice(0);
             if (A[0] != A[A.length - 1]) {
@@ -17751,7 +18093,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     return null;
                   }
                   var startPoint = { x: B.offsetx, y: B.offsety };
-                  if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                  if ((Binside && inside22 || !Binside && !inside22) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                     return startPoint;
                   }
                   var vx = A[i + 1].x - A[i].x;
@@ -17787,7 +18129,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     }
                   }
                   startPoint = { x: B.offsetx, y: B.offsety };
-                  if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                  if ((Binside && inside22 || !Binside && !inside22) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                     return startPoint;
                   }
                 }
@@ -17875,7 +18217,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           // given a static polygon A and a movable polygon B, compute a no fit polygon by orbiting B about A
           // if the inside flag is set, B is orbited inside of A rather than outside
           // if the searchEdges flag is set, all edges of A are explored for NFPs - multiple 
-          noFitPolygon: function(A, B, inside2, searchEdges) {
+          noFitPolygon: function(A, B, inside22, searchEdges) {
             if (!A || A.length < 3 || !B || B.length < 3) {
               return null;
             }
@@ -17900,7 +18242,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                 maxBindex = i;
               }
             }
-            if (!inside2) {
+            if (!inside22) {
               var startpoint = {
                 x: A[minAindex].x - B[maxBindex].x,
                 y: A[minAindex].y - B[maxBindex].y
@@ -18081,7 +18423,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               if (!searchEdges) {
                 break;
               }
-              startpoint = this.searchStartPoint(A, B, inside2, NFPlist);
+              startpoint = this.searchStartPoint(A, B, inside22, NFPlist);
             }
             return NFPlist;
           },
@@ -18889,14 +19231,14 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         let all = [];
         for (const z of zonesOn2(data, sheet)) {
           const loops = partLoops2(z, "coarse");
-          const own = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
+          const own2 = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
           const grown = new ClipperLib2.Paths();
           if (by > 0) {
             const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
-            o.AddPaths(own, JoinType2.jtMiter, EndType2.etClosedPolygon);
+            o.AddPaths(own2, JoinType2.jtMiter, EndType2.etClosedPolygon);
             o.Execute(grown, by * S2);
           }
-          all = all.concat(by > 0 ? grown : own);
+          all = all.concat(by > 0 ? grown : own2);
         }
         return all.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all), [rect2(...box2)]) : [];
       }
@@ -18920,8 +19262,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const m = margin - reach + GAP;
         const of = (sheet) => {
           const all = region2(data, sheet, by, [m, m, width - m, height - m]);
-          const inside2 = all.length ? clip2(ClipType2.ctIntersection, all, [rect2(margin, margin, width - margin, height - margin)]) : [];
-          return { pieces: simplePieces(all, tile), area: areaOf(inside2) };
+          const inside22 = all.length ? clip2(ClipType2.ctIntersection, all, [rect2(margin, margin, width - margin, height - margin)]) : [];
+          return { pieces: simplePieces(all, tile), area: areaOf(inside22) };
         };
         const from = sameFrom2(data), out = [];
         for (let s = 0; s < from; s++) out.push({ sheet: s, ...of(s) });
@@ -19634,7 +19976,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         return best;
       }
-      function inside(pt, loop) {
+      function inside2(pt, loop) {
         const ring = [];
         for (const piece of pieces2(loop)) {
           ring.push(piece.p);
@@ -19682,7 +20024,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         for (const h of pa.holes) if (boxesMeet(h.box, pb.outline.box)) best = loopsGap(h, pb.outline, best);
         for (const h of pb.holes) if (boxesMeet(h.box, pa.outline.box)) best = loopsGap(pa.outline, h, best);
         if (best === 0) return 0;
-        const inLoop = (pt, L) => boxHas(L.box, pt) && inside(pt, L.loop);
+        const inLoop = (pt, L) => boxHas(L.box, pt) && inside2(pt, L.loop);
         const within22 = (P, Q) => inLoop(P.outline.loop[0], Q.outline) && !Q.holes.some((h) => inLoop(P.outline.loop[0], h));
         if (within22(pa, pb) || within22(pb, pa)) return 0;
         return best;
@@ -19725,16 +20067,16 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const H = data.settings.sheet.height;
         const last = placed.filter((p) => p.sheet === sheet);
         const right = Math.max(...last.map((p) => p.box.x1));
-        const inside2 = W2 - 2 * m, room = inside2 * (H - 2 * m) - zoneArea2(data, sheet);
+        const inside22 = W2 - 2 * m, room = inside22 * (H - 2 * m) - zoneArea2(data, sheet);
         const outlines2 = last.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
         const all = placed.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
-        const height = H - 2 * m, lastWidth = Math.max(0, Math.min(inside2, right - m));
-        let sheetArea = sheet * inside2 * height + lastWidth * height - zoneArea2(data, sheet, right);
+        const height = H - 2 * m, lastWidth = Math.max(0, Math.min(inside22, right - m));
+        let sheetArea = sheet * inside22 * height + lastWidth * height - zoneArea2(data, sheet, right);
         for (let s = 0; s < sheet; s++) sheetArea -= zoneArea2(data, s);
         return {
           sheet,
           covered: room > 0 ? Math.min(1, outlines2 / room) : 1,
-          used: inside2 > 0 ? Math.min(1, Math.max(0, (right - m) / inside2)) : 1,
+          used: inside22 > 0 ? Math.min(1, Math.max(0, (right - m) / inside22)) : 1,
           free: Math.max(0, W2 - m - right),
           efficiency: sheetArea > 0 ? Math.min(1, all / sheetArea) : 1
         };
@@ -24431,14 +24773,14 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         let all = [];
         for (const z of zonesOn2(data2, sheet)) {
           const loops = partLoops2(z, "coarse");
-          const own = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
+          const own2 = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
           const grown = new ClipperLib2.Paths();
           if (by > 0) {
             const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
-            o.AddPaths(own, JoinType2.jtMiter, EndType2.etClosedPolygon);
+            o.AddPaths(own2, JoinType2.jtMiter, EndType2.etClosedPolygon);
             o.Execute(grown, by * S2);
           }
-          all = all.concat(by > 0 ? grown : own);
+          all = all.concat(by > 0 ? grown : own2);
         }
         return all.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all), [rect2(...box2)]) : [];
       }
@@ -24962,7 +25304,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         }
         return best;
       }
-      function inside(pt, loop) {
+      function inside2(pt, loop) {
         const ring = [];
         for (const piece of pieces2(loop)) {
           ring.push(piece.p);
@@ -25007,7 +25349,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         for (const h of pa.holes) if (boxesMeet(h.box, pb.outline.box)) best = loopsGap(h, pb.outline, best);
         for (const h of pb.holes) if (boxesMeet(h.box, pa.outline.box)) best = loopsGap(pa.outline, h, best);
         if (best === 0) return 0;
-        const inLoop = (pt, L) => boxHas(L.box, pt) && inside(pt, L.loop);
+        const inLoop = (pt, L) => boxHas(L.box, pt) && inside2(pt, L.loop);
         const within22 = (P, Q) => inLoop(P.outline.loop[0], Q.outline) && !Q.holes.some((h) => inLoop(P.outline.loop[0], h));
         if (within22(pa, pb) || within22(pb, pa)) return 0;
         return best;
@@ -25048,16 +25390,16 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         const H = data2.settings.sheet.height;
         const last = placed.filter((p) => p.sheet === sheet);
         const right = Math.max(...last.map((p) => p.box.x1));
-        const inside2 = W2 - 2 * m, room = inside2 * (H - 2 * m) - zoneArea2(data2, sheet);
+        const inside22 = W2 - 2 * m, room = inside22 * (H - 2 * m) - zoneArea2(data2, sheet);
         const outlines2 = last.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
         const all = placed.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
-        const height = H - 2 * m, lastWidth = Math.max(0, Math.min(inside2, right - m));
-        let sheetArea = sheet * inside2 * height + lastWidth * height - zoneArea2(data2, sheet, right);
+        const height = H - 2 * m, lastWidth = Math.max(0, Math.min(inside22, right - m));
+        let sheetArea = sheet * inside22 * height + lastWidth * height - zoneArea2(data2, sheet, right);
         for (let s = 0; s < sheet; s++) sheetArea -= zoneArea2(data2, s);
         return {
           sheet,
           covered: room > 0 ? Math.min(1, outlines2 / room) : 1,
-          used: inside2 > 0 ? Math.min(1, Math.max(0, (right - m) / inside2)) : 1,
+          used: inside22 > 0 ? Math.min(1, Math.max(0, (right - m) / inside22)) : 1,
           free: Math.max(0, W2 - m - right),
           efficiency: sheetArea > 0 ? Math.min(1, all / sheetArea) : 1
         };
@@ -25587,7 +25929,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 if (!polygon || polygon.length < 3) {
                   return null;
                 }
-                var inside2 = false;
+                var inside22 = false;
                 var offsetx = polygon.offsetx || 0;
                 var offsety = polygon.offsety || 0;
                 for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -25605,9 +25947,9 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                     continue;
                   }
                   var intersect = yi > point.y != yj > point.y && point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi;
-                  if (intersect) inside2 = !inside2;
+                  if (intersect) inside22 = !inside22;
                 }
-                return inside2;
+                return inside22;
               },
               // returns the area of the polygon, assuming no self-intersections
               // a negative area indicates counter-clockwise winding direction
@@ -26098,7 +26440,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
               },
               // searches for an arrangement of A and B such that they do not overlap
               // if an NFP is given, only search for startpoints that have not already been traversed in the given NFP
-              searchStartPoint: function(A, B, inside2, NFP) {
+              searchStartPoint: function(A, B, inside22, NFP) {
                 A = A.slice(0);
                 B = B.slice(0);
                 if (A[0] != A[A.length - 1]) {
@@ -26125,7 +26467,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                         return null;
                       }
                       var startPoint = { x: B.offsetx, y: B.offsety };
-                      if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                      if ((Binside && inside22 || !Binside && !inside22) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                         return startPoint;
                       }
                       var vx = A[i + 1].x - A[i].x;
@@ -26161,7 +26503,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                         }
                       }
                       startPoint = { x: B.offsetx, y: B.offsety };
-                      if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                      if ((Binside && inside22 || !Binside && !inside22) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                         return startPoint;
                       }
                     }
@@ -26249,7 +26591,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
               // given a static polygon A and a movable polygon B, compute a no fit polygon by orbiting B about A
               // if the inside flag is set, B is orbited inside of A rather than outside
               // if the searchEdges flag is set, all edges of A are explored for NFPs - multiple 
-              noFitPolygon: function(A, B, inside2, searchEdges) {
+              noFitPolygon: function(A, B, inside22, searchEdges) {
                 if (!A || A.length < 3 || !B || B.length < 3) {
                   return null;
                 }
@@ -26274,7 +26616,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                     maxBindex = i;
                   }
                 }
-                if (!inside2) {
+                if (!inside22) {
                   var startpoint = {
                     x: A[minAindex].x - B[maxBindex].x,
                     y: A[minAindex].y - B[maxBindex].y
@@ -26455,7 +26797,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                   if (!searchEdges) {
                     break;
                   }
-                  startpoint = this.searchStartPoint(A, B, inside2, NFPlist);
+                  startpoint = this.searchStartPoint(A, B, inside22, NFPlist);
                 }
                 return NFPlist;
               },
@@ -27868,6 +28210,10 @@ ENDTAB"];
   var SHEET_LAYOUT_REF = sheetLayoutRef("250ce61dd52d8d20a03ae2b0");
   var SHEET_LAYOUT_OLDER = sheetLayoutRef("7f27235ec38971792cdf279d");
   var SHEET_LAYOUT_NAME = "Sheet layout";
+  var RELEASED = [
+    { ref: SHEET_LAYOUT_REF, zones: false },
+    { ref: SHEET_LAYOUT_OLDER, zones: false }
+  ];
   var INSERT_WAIT = 3e4;
   var APPLY_WAIT = 12e4;
   var TICK = 250;
@@ -27889,6 +28235,29 @@ ENDTAB"];
   async function loadSettings() {
     for (const id of SETTING_IDS) settings[id] = await frcshaper.settings.get(id);
   }
+  var savedSheets = [];
+  var toldBroken = "";
+  async function loadSheets() {
+    try {
+      const { sheets, broken } = readSheets(await frcshaper.storage.get("sheets"));
+      savedSheets = sheets.map(offered);
+      const text = broken.map((b) => `"${b.name}" can't be used as a sheet: ${b.problem}`).join("\n");
+      if (text && text !== toldBroken) await frcshaper.ui.note(text);
+      toldBroken = text;
+    } catch (e) {
+      frcshaper.log("Nest: couldn't read the saved sheets", why(e));
+    }
+  }
+  var sheetsNow = () => sheetsOnOffer(settings.ownSheet, savedSheets);
+  var editor = createEditor({
+    api: frcshaper,
+    read: () => frcshaper.storage.get("sheets"),
+    write: (items) => frcshaper.storage.set("sheets", items),
+    saved: async () => {
+      await loadSheets();
+      rejudge(await frcshaper.selection.get());
+    }
+  });
   var featuresRead = null;
   function features() {
     featuresRead ??= frcshaper.ps.features().catch((e) => {
@@ -27961,7 +28330,7 @@ ENDTAB"];
       picks: result2.parts.length,
       thickness: result2.thickness,
       units,
-      sheets: sheetsOnOffer(settings.ownSheet),
+      sheets: sheetsNow(),
       sheetDefault: settings.sheet
     }) : [];
     await frcshaper.prompts.add({
@@ -27987,21 +28356,36 @@ ENDTAB"];
       await frcshaper.ui.note(result2.why.replace(/^\w/, (c) => c.toUpperCase()) + (/[.!]$/.test(result2.why) ? "" : "."));
       return;
     }
-    const sheets = sheetsOnOffer(settings.ownSheet);
-    const sheet = sheets.find((s) => s.id === values.sheet) ?? sheets[0];
+    const sheets = sheetsNow();
+    const sheet = sheets.find((s) => s.id === values.sheet);
+    if (!sheet) {
+      await frcshaper.ui.note("That sheet isn't among your sheets any more. Pick another one.");
+      return;
+    }
     const every = result2.parts.length === 1 || values.parts === "all";
     const spacing = spacingOf(values.spacing) ?? spacingOf(defaultSpacing(units));
     return insert({ every, thickness: result2.thickness, parts: result2.parts, sheet, spacingExpr: spacing.expr });
   }
-  function sheetLayoutRefs() {
-    const own = String(settings.linkedRef ?? "").trim();
-    return own ? [own] : [SHEET_LAYOUT_REF, SHEET_LAYOUT_OLDER, SHEET_LAYOUT_NAME];
-  }
   async function insert({ every, thickness, parts, sheet, spacingExpr }) {
+    const zones = sheet.zones?.length ? sheet.zones : null;
+    const refs = layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: !!zones });
+    if (!refs.length) {
+      await frcshaper.ui.note(`"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.`);
+      return;
+    }
     await frcshaper.nameStep("Nest");
-    const params = sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin: Number(settings.margin ?? 10) });
     let feature = null, error = null;
-    for (const ref of sheetLayoutRefs()) {
+    for (const { ref, zones: has } of refs) {
+      const params = sheetLayoutParams({
+        every,
+        thickness,
+        parts,
+        sheet,
+        spacingExpr,
+        margin: Number(settings.margin ?? 10),
+        ...zones ? { zones: zoneRows(zones) } : {},
+        ...has ? { partsInHoles: settings.partsInHoles !== false } : {}
+      });
       try {
         feature = await frcshaper.ps.featureScript(ref, params);
         break;
@@ -28018,7 +28402,11 @@ ENDTAB"];
       return;
     }
     featuresRead = null;
-    await waitForExport(feature, INSERT_WAIT);
+    const state = await waitForExport(feature, INSERT_WAIT);
+    if (zones && state.kind === "ok" && zonesIn(state.text) !== exportedZones(zones)) {
+      await frcshaper.ui.note(`Sheet layout went in without all of "${sheet.label}"'s no-go zones, so Nest didn't start. Check its No-go zones, then press ${KEY}.`);
+      return;
+    }
     await openWindow({ prefer: feature });
   }
   async function waitForExport(feature, ms) {
@@ -28294,7 +28682,10 @@ ENDTAB"];
     }
     return {
       title: "Nest",
-      titleButtons: [{ id: "read", label: "\u21BB", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) }],
+      titleButtons: [
+        { id: "sheets", label: "\u25AD", title: "Your sheets and their no-go zones", onClick: () => editor.open() },
+        { id: "read", label: "\u21BB", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) }
+      ],
       rows,
       fields,
       buttons,
@@ -28395,6 +28786,7 @@ ENDTAB"];
   }
   (async () => {
     await loadSettings();
+    await loadSheets();
     units = (await frcshaper.context()).units;
     await addLine({ ok: false, why: "", hide: true });
     frcshaper.on("selection", (items) => {
@@ -28402,6 +28794,8 @@ ENDTAB"];
     });
     frcshaper.on("settings", async (values) => {
       Object.assign(settings, values);
+      await loadSheets();
+      await editor.changed();
       rejudge(await frcshaper.selection.get());
     });
     frcshaper.on("tab", (ctx) => {

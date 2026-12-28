@@ -1,0 +1,154 @@
+// Saved sheets as a person uses them: the panel, the line's Sheet pill, a file uploaded on FRCShaper's settings page.
+import assert from "node:assert/strict";
+import { test, afterEach } from "node:test";
+import { checkLayout, parseExport } from "nest-pack";
+import { readFileSync } from "node:fs";
+import { worldsOf, withPlates, pressWindow, buttons, until } from "./nest-world.js";
+
+const loadNest = worldsOf(afterEach);
+const PC = { format: "nest-sheet 1", name: "PC sheet", width: 1000, height: 600, zones: [{ kind: "strip", side: "right", depth: 200 }] };
+const PLAIN = { format: "nest-sheet 1", name: "Offcut", width: 700, height: 500, zones: [] };
+const field = (world, id) => world.panel.raw.fields.find((f) => f.id === id);
+const pill = async (world) => (await world.visibleLines())[0].pills.find((p) => p.id === "sheet");
+const inserted = (world) => world.features.filter((f) => f.type === "sheetLayout");
+/** As FRCShaper's settings page puts them in. */
+async function upload(world, items) {
+  world.storage.sheets = items;
+  await world.setSettings({});
+}
+async function editor() {
+  const world = await loadNest(withPlates("", { exportText: "" }));
+  await world.pressKey("nest");
+  await world.press("window", "sheets");
+  return world;
+}
+
+test("making a sheet with zones: the panel's fields follow the zone, Save puts it in storage and in the pill", async () => {
+  const world = await editor();
+  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "width", "height"]);
+  await world.type("panel", { name: "PC sheet" });
+  await world.press("panel", "add", { name: "PC sheet" });
+  assert.equal(field(world, "depth").value, 100);
+  await world.type("panel", { depth: 200 });
+  await world.press("panel", "add", { depth: 200 });
+  await world.type("panel", { kind: "circle" });
+  assert.deepEqual(world.panel.raw.fields.slice(4).map((f) => f.id), ["zone", "kind", "x", "y", "diameter", "repeat"]);
+  await world.type("panel", { repeat: true });
+  await world.press("panel", "save", { x: 20, count: 4, stepX: 150 });
+  assert.match(world.panel.raw.body, /Saved\./);
+  assert.deepEqual(world.storage.sheets, [
+    { ...PC, zones: [PC.zones[0], { kind: "circle", x: 20, y: 25, diameter: 20, repeat: { count: 4, stepX: 150, stepY: 0 } }] },
+  ]);
+  await world.select(["hf1"]);
+  assert.deepEqual((await pill(world)).options.at(-1), { id: "saved:PC sheet", label: "PC sheet" });
+});
+
+test("choosing another zone shows its own numbers, and doesn't put the last one's in it", async () => {
+  const world = await editor();
+  await world.press("panel", "add", { name: "A" });
+  await world.press("panel", "add", { depth: 200 });
+  await world.type("panel", { depth: 30 });
+  await world.type("panel", { zone: "z0", depth: 30 });
+  assert.equal(field(world, "depth").value, 200);
+  await world.type("panel", { zone: "z1", depth: 200 });
+  assert.equal(field(world, "depth").value, 30);
+});
+
+test("a number left empty isn't saved as what it was", async () => {
+  const world = await editor();
+  await world.press("panel", "save", { name: "A", width: "" });
+  assert.match(world.panel.raw.body, /Not saved: Width is empty or out of range/);
+  assert.equal(world.storage.sheets, undefined);
+});
+
+test("rename, duplicate, remove a zone; a taken name is refused", async () => {
+  const world = await loadNest(withPlates("", { exportText: "" }));
+  await upload(world, [PC, PLAIN]);
+  await world.pressKey("nest");
+  await world.press("window", "sheets");
+  assert.equal(field(world, "name").value, "PC sheet");
+  await world.press("panel", "save", { name: "Offcut" });
+  assert.match(world.panel.raw.body, /already have/);
+  await world.press("panel", "save", { name: "PC" });
+  assert.deepEqual(world.storage.sheets.map((s) => s.name), ["PC", "Offcut"]);
+  await world.press("panel", "copy");
+  await world.press("panel", "remove");
+  await world.press("panel", "save");
+  assert.deepEqual(world.storage.sheets.map((s) => [s.name, s.zones.length]), [["PC", 1], ["Offcut", 0], ["PC copy", 0]]);
+  await world.press("panel", "files");
+  assert.equal(world.settingsOpened, 1);
+});
+
+test("an uploaded file that isn't right is told and not offered; the right ones are, and nothing stored is changed", async () => {
+  const world = await loadNest();
+  const items = [{ ...PC, width: 5 }, PLAIN];
+  await upload(world, structuredClone(items));
+  assert.match(world.notes.at(-1), /"PC sheet" can't be used as a sheet: Its width and height/);
+  await world.select(["hf1"]);
+  assert.deepEqual((await pill(world)).options.map((o) => o.id).filter((id) => id.startsWith("saved:")), ["saved:Offcut"]);
+  assert.deepEqual(world.storage.sheets, items);
+});
+
+test("a saved sheet without zones goes in as before; one that is gone puts nothing in", async () => {
+  const world = await loadNest({ exportText: "" });
+  await upload(world, [PLAIN]);
+  await world.select(["hf1"]);
+  await world.clickLine("nest", { sheet: "saved:Offcut" });
+  const { params } = inserted(world)[0];
+  assert.deepEqual([params.width, params.height, "zones" in params], ["700 mm", "500 mm", false]);
+  await world.clickLine("nest", { sheet: "saved:Gone" });
+  assert.equal(inserted(world).length, 1);
+});
+
+test("a sheet with zones: refused while no released Sheet layout has them; into the person's own copy as rows", async () => {
+  const world = await loadNest({ exportText: "" });
+  await upload(world, [PC]);
+  await world.select(["hf1"]);
+  await world.clickLine("nest", { sheet: "saved:PC sheet" });
+  assert.equal(world.refs.length, 0);
+  assert.match(world.notes.at(-1), /need a newer Sheet layout/);
+  await world.setSettings({ linkedRef: "My sheet layout", partsInHoles: false });
+  await world.clickLine("nest", { sheet: "saved:PC sheet" });
+  assert.deepEqual(inserted(world)[0].params.zones, [{ zoneKind: "STRIP", zoneSide: "RIGHT", zoneDepth: "200 mm" }]);
+  assert.equal(inserted(world)[0].params.partsInHoles, false);
+});
+
+test("Sheet layout went in but exports no zones: nothing is packed", async () => {
+  const world = await loadNest(); // its export (SAMPLE) has none
+  await upload(world, [PC]);
+  await world.setSettings({ linkedRef: "My sheet layout" });
+  await world.select(["hf1"]);
+  await world.clickLine("nest", { sheet: "saved:PC sheet" });
+  assert.match(world.notes.at(-1), /without all of "PC sheet"'s no-go zones/);
+  assert.equal(world.window, null);
+  assert.equal(world.live("pack").length, 0);
+});
+
+test("the person's own sheet and their default stay as they were", async () => {
+  const world = await loadNest();
+  await world.setSettings({ ownSheet: [{ w: 600, h: 1200 }], sheet: "own" });
+  await upload(world, [PC]);
+  await world.select(["hf1"]);
+  const p = await pill(world);
+  assert.equal(p.default, "own");
+  assert.deepEqual(p.options.slice(-2).map((o) => o.id), ["own", "saved:PC sheet"]);
+});
+
+test("all the way: a saved sheet with a blocked side and four clamps is packed clear of them, and applied", { timeout: 60_000 }, async () => {
+  // Sheet layout's own export for these zones (nest-pack's featurescript, run by a local FeatureScript interpreter)
+  const exportText = readFileSync(new URL("./fixtures/zones-export.json", import.meta.url), "utf8");
+  const world = await loadNest({ exportText });
+  const clamps = { kind: "circle", x: 60, y: 20, diameter: 8, repeat: { count: 4, stepX: 220, stepY: 0 } };
+  await upload(world, [{ ...PC, zones: [...PC.zones, clamps] }]);
+  await world.setSettings({ linkedRef: "My sheet layout" });
+  await world.select(["hf1"]);
+  await world.clickLine("nest", { sheet: "saved:PC sheet" });
+  await until(() => buttons(world).includes("apply"), 40_000, "a layout");
+  assert.ok(world.window.raw.drawing.shapes.some((s) => s.label === "No-go zone"));
+  await pressWindow(world, "apply");
+  const layout = JSON.parse(inserted(world)[0].params.layout);
+  const { data } = parseExport(exportText);
+  assert.deepEqual(checkLayout(data, layout).problems, []);
+  // the feature tells by these that it was made for these zones
+  assert.equal(layout.settings.check, JSON.parse(exportText).settings.check);
+});

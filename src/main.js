@@ -10,6 +10,8 @@ import { keys } from "../mod.json";
 import * as L from "./logic.js";
 import { createChecker } from "./checker.js";
 import { createWindow } from "./window.js";
+import { createEditor } from "./editor.js";
+import { exportedZones, offered, readSheets, zoneRows } from "./sheets.js";
 import { drawingOf } from "./drawing.js";
 import { engineBytes } from "./engine-bytes.js";
 import { packWorker } from "./gen/pack-worker.js";
@@ -28,6 +30,11 @@ const sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a
 export const SHEET_LAYOUT_REF = sheetLayoutRef("250ce61dd52d8d20a03ae2b0");
 export const SHEET_LAYOUT_OLDER = sheetLayoutRef("7f27235ec38971792cdf279d");
 export const SHEET_LAYOUT_NAME = "Sheet layout";
+/** Newest first. `zones`: it has the No-go zones and Parts in holes inputs (none released yet: add its version here). */
+const RELEASED = [
+  { ref: SHEET_LAYOUT_REF, zones: false },
+  { ref: SHEET_LAYOUT_OLDER, zones: false },
+];
 
 const INSERT_WAIT = 30_000; // for a new Sheet layout to build and write its export
 const APPLY_WAIT = 120_000; // for Onshape to rebuild after Apply (a big Part Studio is slow)
@@ -56,6 +63,33 @@ let units = "in";
 async function loadSettings() {
   for (const id of SETTING_IDS) settings[id] = await frcshaper.settings.get(id);
 }
+
+// The person's saved sheets (mod.json's `saved` setting "sheets": in the mod's storage, under that id)
+let savedSheets = [];
+let toldBroken = "";
+async function loadSheets() {
+  try {
+    const { sheets, broken } = readSheets(await frcshaper.storage.get("sheets"));
+    savedSheets = sheets.map(offered);
+    // (an uploaded file is only checked here: said once)
+    const text = broken.map((b) => `"${b.name}" can't be used as a sheet: ${b.problem}`).join("\n");
+    if (text && text !== toldBroken) await frcshaper.ui.note(text);
+    toldBroken = text;
+  } catch (e) {
+    frcshaper.log("Nest: couldn't read the saved sheets", why(e));
+  }
+}
+const sheetsNow = () => L.sheetsOnOffer(settings.ownSheet, savedSheets);
+
+const editor = createEditor({
+  api: frcshaper,
+  read: () => frcshaper.storage.get("sheets"),
+  write: (items) => frcshaper.storage.set("sheets", items),
+  saved: async () => {
+    await loadSheets();
+    rejudge(await frcshaper.selection.get());
+  },
+});
 
 // ps.features(), read once and again after a change of features or tab
 let featuresRead = null;
@@ -146,7 +180,7 @@ async function addLine(result) {
         picks: result.parts.length,
         thickness: result.thickness,
         units,
-        sheets: L.sheetsOnOffer(settings.ownSheet),
+        sheets: sheetsNow(),
         sheetDefault: settings.sheet,
       })
     : [];
@@ -178,25 +212,34 @@ async function runLine(selection, values) {
     await frcshaper.ui.note(result.why.replace(/^\w/, (c) => c.toUpperCase()) + (/[.!]$/.test(result.why) ? "" : "."));
     return;
   }
-  const sheets = L.sheetsOnOffer(settings.ownSheet);
-  const sheet = sheets.find((s) => s.id === values.sheet) ?? sheets[0];
+  const sheets = sheetsNow();
+  const sheet = sheets.find((s) => s.id === values.sheet);
+  if (!sheet) {
+    await frcshaper.ui.note("That sheet isn't among your sheets any more. Pick another one.");
+    return;
+  }
   const every = result.parts.length === 1 || values.parts === "all";
   const spacing = L.spacingOf(values.spacing) ?? L.spacingOf(L.defaultSpacing(units));
   return insert({ every, thickness: result.thickness, parts: result.parts, sheet, spacingExpr: spacing.expr });
 }
 
-/** The references to try for Sheet layout: the person's own copy (Settings), else Nest's newest, an older one, and the toolbar's by name. */
-function sheetLayoutRefs() {
-  const own = String(settings.linkedRef ?? "").trim();
-  return own ? [own] : [SHEET_LAYOUT_REF, SHEET_LAYOUT_OLDER, SHEET_LAYOUT_NAME];
-}
-
 /** Inserts Sheet layout (inside the person's click), waits for its export, and opens the window on it. */
 async function insert({ every, thickness, parts, sheet, spacingExpr }) {
+  const zones = sheet.zones?.length ? sheet.zones : null;
+  const refs = L.layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: !!zones });
+  if (!refs.length) {
+    await frcshaper.ui.note(`"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.`);
+    return;
+  }
   await frcshaper.nameStep("Nest");
-  const params = L.sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin: Number(settings.margin ?? 10) });
   let feature = null, error = null;
-  for (const ref of sheetLayoutRefs()) {
+  for (const { ref, zones: has } of refs) {
+    const params = L.sheetLayoutParams({
+      every, thickness, parts, sheet, spacingExpr,
+      margin: Number(settings.margin ?? 10),
+      ...(zones ? { zones: zoneRows(zones) } : {}),
+      ...(has ? { partsInHoles: settings.partsInHoles !== false } : {}),
+    });
     try {
       feature = await frcshaper.ps.featureScript(ref, params);
       break;
@@ -216,7 +259,12 @@ async function insert({ every, thickness, parts, sheet, spacingExpr }) {
     return;
   }
   featuresRead = null;
-  await waitForExport(feature, INSERT_WAIT);
+  const state = await waitForExport(feature, INSERT_WAIT);
+  // (packed without them, parts would land on a clamp)
+  if (zones && state.kind === "ok" && L.zonesIn(state.text) !== exportedZones(zones)) {
+    await frcshaper.ui.note(`Sheet layout went in without all of "${sheet.label}"'s no-go zones, so Nest didn't start. Check its No-go zones, then press ${KEY}.`);
+    return;
+  }
   await openWindow({ prefer: feature });
 }
 
@@ -514,7 +562,10 @@ function spec(refused) {
   }
   return {
     title: "Nest",
-    titleButtons: [{ id: "read", label: "↻", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) }],
+    titleButtons: [
+      { id: "sheets", label: "▭", title: "Your sheets and their no-go zones", onClick: () => editor.open() },
+      { id: "read", label: "↻", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) },
+    ],
     rows,
     fields,
     buttons,
@@ -638,6 +689,7 @@ async function downloadDxf() {
 
 (async () => {
   await loadSettings();
+  await loadSheets();
   units = (await frcshaper.context()).units;
   // the line is there from the start (FRCShaper checks its match); its title and pills follow the selection
   await addLine({ ok: false, why: "", hide: true });
@@ -647,6 +699,9 @@ async function downloadDxf() {
   });
   frcshaper.on("settings", async (values) => {
     Object.assign(settings, values);
+    // (it also comes when a saved sheet is uploaded or removed)
+    await loadSheets();
+    await editor.changed();
     rejudge(await frcshaper.selection.get());
   });
   frcshaper.on("tab", (ctx) => {

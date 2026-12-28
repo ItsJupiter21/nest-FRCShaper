@@ -32,7 +32,7 @@ test("Apply is off until there's a layout, and Enter presses it; ↻ in the titl
   await pressWindow(world, "apply"); // what Enter does: the button with key "Enter", as the person's click
   assert.ok(JSON.parse(world.features[0].params.layout).placements.length);
   assert.match(body(world), /\nApplied\./);
-  assert.deepEqual(world.window.raw.titleButtons.map((b) => [b.id, b.label]), [["read", "↻"]]);
+  assert.deepEqual(world.window.raw.titleButtons.map((b) => [b.id, b.label]), [["sheets", "▭"], ["read", "↻"]]);
   world.variables[0].value = "{ not json";
   await pressWindow(world, "read");
   assert.match(body(world), /^Plates's export can't be read: /);
