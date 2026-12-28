@@ -1,7 +1,7 @@
 {
   "id": "nest",
   "name": "Nest",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "apiVersion": 1,
   "description": "Lay out plates on as few sheets as possible, right in your Part Studio.",
   "league": [
@@ -67,14 +67,14 @@
           "label": "Extra sheet size (old setting, below)"
         }
       ],
-      "note": "The size that is already chosen when Nest offers to lay out your parts. If you have saved sheets, the first one of those is chosen instead."
+      "note": "Used when you have no saved sheets."
     },
     {
       "id": "sheets",
       "group": "Sheets",
       "type": "saved",
       "label": "Saved sheets",
-      "note": "Sheets with their own size and no-go zones, which keep parts off clamps, screws and fixtures. To make or change one, open Nest and press ▭ at the top. Upload a file also takes a job from nest-bench: its sheet is saved, not its parts.",
+      "note": "Your own sizes and no-go zones. Edit them with ▭ in Nest, or upload a nest-bench job.",
       "file": "nestsheet.json",
       "format": "nest-sheet 1",
       "accept": [
@@ -92,7 +92,7 @@
       "min": 0,
       "max": 200,
       "default": 10,
-      "note": "Nest keeps this much space free along the edges of the sheet. A saved sheet can have its own value for this and for the next three settings."
+      "note": "Kept free along the sheet's edges."
     },
     {
       "id": "partsInHoles",
@@ -100,7 +100,7 @@
       "type": "switch",
       "label": "Parts in holes",
       "default": true,
-      "note": "Small parts can go inside the holes of bigger parts, which saves material. Turn it off if the piece inside a hole can move while you cut."
+      "note": "Small parts go inside bigger parts' holes."
     },
     {
       "id": "commonLine",
@@ -108,10 +108,11 @@
       "type": "switch",
       "label": "Common-line cutting",
       "default": false,
-      "note": "Straight edges of two parts are lined up, so one cut does both. Set the kerf below before you turn this on."
+      "note": "One cut for two parts' straight edges."
     },
     {
       "id": "kerf",
+      "under": "commonLine",
       "group": "Packing",
       "type": "number",
       "label": "Kerf",
@@ -119,21 +120,21 @@
       "min": 0,
       "max": 20,
       "default": 0.2,
-      "note": "The cut's width, so your router bit's diameter or the width of your laser's cut. It is only used for common-line cutting, and a wrong value there makes parts the wrong size."
+      "note": "The cut's width."
     },
     {
       "id": "line",
-      "group": "When Nest offers itself",
+      "group": "Opening Nest",
       "type": "switch",
-      "label": "Offer to nest when you click flat parts",
-      "default": true,
-      "note": "Nest then shows a line that adds a Sheet layout feature for those parts. If you turn this off, add that feature yourself and then open Nest with its key."
+      "label": "Offer when you click flat parts",
+      "default": true
     },
     {
       "id": "featureLimit",
-      "group": "When Nest offers itself",
+      "under": "line",
+      "group": "Opening Nest",
       "type": "pick",
-      "label": "Offer only in small Part Studios",
+      "label": "Only in small Part Studios",
       "default": "under10",
       "options": [
         {
@@ -152,16 +153,15 @@
           "id": "any",
           "label": "Any number of features"
         }
-      ],
-      "note": "Nest offers only if the Part Studio has fewer features than this, so it stays away while you design. The origin and the default planes don't count."
+      ]
     },
     {
       "id": "noOriginCube",
-      "group": "When Nest offers itself",
+      "under": "line",
+      "group": "Opening Nest",
       "type": "switch",
-      "label": "No offer if there is an Origin Cube",
-      "default": true,
-      "note": "A Part Studio with an Origin Cube is usually for designing parts, not for laying them out. Turn this off if you also nest in those."
+      "label": "Not with an Origin Cube",
+      "default": true
     },
     {
       "id": "linkedRef",
@@ -170,7 +170,7 @@
       "label": "Sheet layout FeatureScript",
       "default": "",
       "max": 300,
-      "note": "Leave this empty to use Nest's own. To use your own copy, enter its name on your toolbar or its full reference."
+      "note": "Leave empty for Nest's own."
     },
     {
       "id": "ownSheet",
@@ -197,12 +197,13 @@
         }
       ],
       "default": [],
-      "note": "Adds one size to the standard ones. Saved sheets do this better, so leave it empty unless you already use it."
+      "note": "Use saved sheets instead."
     }
   ],
   "keys": [
     {
       "id": "nest",
+      "group": "Opening Nest",
       "label": "Open Nest",
       "default": "Shift+M"
     }
