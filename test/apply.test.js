@@ -5,7 +5,7 @@ import { worldsOf, pressWindow, body, buttons, input, output, section, until, sh
 
 const loadNest = worldsOf(afterEach);
 const sheetLayouts = (world) => world.features.filter((f) => f.type === "sheetLayout");
-const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::v250ce61dd52d8d20a03ae2b0::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
+const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::vd138e20c9f0faae49cf18c91::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
 const SAMPLE_COPIES = JSON.parse(SAMPLE).parts.reduce((n, p) => n + p.copies, 0);
 
 test("Enter on the line inserts Sheet layout (one Ctrl+Z, named Nest), opens Nest, and Apply writes the layout", { timeout: 90_000 }, async () => {
@@ -14,7 +14,7 @@ test("Enter on the line inserts Sheet layout (one Ctrl+Z, named Nest), opens Nes
   await world.clickLine("nest", { sheet: "4x8ft", spacing: "mm:5" });
   const [f] = sheetLayouts(world);
   assert.equal(world.refs[0], SHEET_LAYOUT_REF);
-  assert.deepEqual(f.params, { pick: "THICKNESS", thickness: "6.35 mm", width: "96 in", height: "48 in", margin: "10 mm", distance: "5 mm", layout: "" });
+  assert.deepEqual(f.params, { pick: "THICKNESS", thickness: "6.35 mm", width: "96 in", height: "48 in", margin: "10 mm", distance: "5 mm", partsInHoles: true, commonLine: false, layout: "" });
   assert.equal(world.undoSteps, 1);
   assert.deepEqual(world.stepNames, ["Nest"]);
   assert.equal(world.window.raw.title, "Nest");

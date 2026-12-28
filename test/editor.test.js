@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { worldsOf, withPlates, pressWindow, buttons, until } from "./nest-world.js";
 
 const loadNest = worldsOf(afterEach);
+/** The newest Sheet layout: the one with no-go zones. */
+const V35 = "d138e20c9f0faae49cf18c91";
 const PC = { format: "nest-sheet 1", name: "PC sheet", width: 1000, height: 600, zones: [{ kind: "strip", side: "right", depth: 200 }] };
 const PLAIN = { format: "nest-sheet 1", name: "Offcut", width: 700, height: 500, zones: [] };
 const field = (world, id) => world.panel.raw.fields.find((f) => f.id === id);
@@ -142,23 +144,28 @@ test("a saved sheet without zones goes in as before; one that is gone puts nothi
   assert.equal(inserted(world).length, 1);
 });
 
-test("a sheet with zones: refused while no released Sheet layout has them; into the person's own copy as rows", async () => {
-  const world = await loadNest({ exportText: "" });
+test("a sheet with zones goes into the newest Sheet layout as rows, never into one from before them", async () => {
+  let world = await loadNest({ exportText: "", refuse: (ref) => ref.includes(V35) });
   await upload(world, [PC]);
   await world.select(["hf1"]);
   await world.clickLine("nest", { sheet: "saved:PC sheet" });
-  assert.equal(world.refs.length, 0);
-  assert.match(world.notes.at(-1), /need a newer Sheet layout/);
+  assert.equal(world.refs.length, 1); // not the older versions, nor the toolbar's
+  assert.equal(inserted(world).length, 0);
+  assert.match(world.notes.at(-1), /Couldn't add Sheet layout/);
+  world = await loadNest({ exportText: "" });
+  await upload(world, [PC]);
+  await world.select(["hf1"]);
+  await world.clickLine("nest", { sheet: "saved:PC sheet" });
   await world.setSettings({ linkedRef: "My sheet layout", partsInHoles: false });
   await world.clickLine("nest", { sheet: "saved:PC sheet" });
-  assert.deepEqual(inserted(world)[0].params.zones, [{ zoneKind: "STRIP", zoneSide: "RIGHT", zoneDepth: "200 mm" }]);
-  assert.equal(inserted(world)[0].params.partsInHoles, false);
+  assert.deepEqual(world.refs.map((ref) => ref.includes(V35)), [true, false]);
+  for (const f of inserted(world)) assert.deepEqual(f.params.zones, [{ zoneKind: "STRIP", zoneSide: "RIGHT", zoneDepth: "200 mm" }]);
+  assert.deepEqual(inserted(world).map((f) => f.params.partsInHoles), [true, false]);
 });
 
 test("Sheet layout went in but exports no zones: nothing is packed", async () => {
   const world = await loadNest(); // its export (SAMPLE) has none
   await upload(world, [PC]);
-  await world.setSettings({ linkedRef: "My sheet layout" });
   await world.select(["hf1"]);
   await world.clickLine("nest", { sheet: "saved:PC sheet" });
   assert.match(world.notes.at(-1), /without all of "PC sheet"'s no-go zones/);
@@ -226,7 +233,7 @@ test("Custom…: when nothing could go in, the card is back with what was filled
   assert.deepEqual(inCard(world), { sheet: "2x4ft", spacing: 3, margin: 1, partsInHoles: true, commonLine: false, kerf: 0.2 });
   assert.equal(world.cards.length, 1);
   await world.press(card(world).raw.title, "nest", { partsInHoles: false });
-  assert.match(world.notes.at(-1), /needs a newer Sheet layout/);
+  assert.equal(inserted(world).length, 0);
   assert.equal(inCard(world).partsInHoles, false);
 });
 
@@ -244,7 +251,6 @@ test("all the way: a saved sheet with a blocked side and four clamps is packed c
   const world = await loadNest({ exportText });
   const clamps = { kind: "circle", x: 60, y: 20, diameter: 8, repeat: { count: 4, stepX: 220, stepY: 0 } };
   await upload(world, [{ ...PC, zones: [...PC.zones, clamps] }]);
-  await world.setSettings({ linkedRef: "My sheet layout" });
   await world.select(["hf1"]);
   await world.clickLine("nest", { sheet: "saved:PC sheet" });
   await until(() => buttons(world).includes("apply"), 40_000, "a layout");
@@ -262,7 +268,6 @@ test("a set in one uploaded file: PC and Wood are each a choice, and go in with 
   const { format, ...pc } = PC;
   await upload(world, [{ format, name: "Team sheets", sheets: [{ ...pc, name: "PC" }, { name: "Wood", width: 1200, height: 800, zones: [] }, { name: "Bad" }] }]);
   assert.match(world.notes.at(-1), /"Bad \(in Team sheets\)" can't be used/);
-  await world.setSettings({ linkedRef: "My sheet layout" });
   await world.select(["hf1"]);
   const options = (await pill(world)).options.slice(0, 2);
   assert.deepEqual(options.map((o) => o.label), ["PC · 1000 × 600, 1 no-go zone", "Wood · 1200 × 800"]);
@@ -302,15 +307,10 @@ test("a sheet's own edge margin, spacing and parts in holes go in; one without t
   await upload(world, [{ ...PLAIN, margin: 0, spacing: 9.525, partsInHoles: false }, { ...PLAIN, name: "Plain" }]);
   await world.setSettings({ margin: 7, partsInHoles: true });
   await world.select(["hf1"]);
-  // without the feature's Parts in holes box it can't be kept: not put in
-  await world.clickLine("nest", { sheet: "saved:Offcut" });
-  assert.match(world.notes.at(-1), /Parts in holes or common-line cutting other than in Nest's settings needs a newer/);
-  assert.equal(inserted(world).length, 0);
-  await world.setSettings({ linkedRef: "My sheet layout" });
   await world.clickLine("nest", { sheet: "saved:Offcut" });
   await world.clickLine("nest", { sheet: "saved:Plain" });
   const got = inserted(world).map((f) => [f.params.margin, f.params.distance, f.params.partsInHoles]);
-  assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["7 mm", "10 mm", undefined]]);
+  assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["7 mm", "10 mm", true]]);
 });
 
 test("they are set in the panel, and taken off again", async () => {
@@ -339,9 +339,7 @@ test("common-line cutting: a sheet's own goes in with its kerf, or the setting's
   const world = await loadNest({ exportText: "" });
   await upload(world, [{ ...PLAIN, commonLine: true, kerf: 4 }, { ...PLAIN, name: "B", commonLine: true }, { ...PLAIN, name: "C" }]);
   await world.select(["hf1"]);
-  await world.clickLine("nest", { sheet: "saved:Offcut" });
-  assert.match(world.notes.at(-1), /common-line cutting other than in Nest's settings needs a newer/);
-  await world.setSettings({ linkedRef: "My sheet layout", kerf: 3 });
+  await world.setSettings({ kerf: 3 });
   for (const sheet of ["saved:Offcut", "saved:B", "saved:C"]) await world.clickLine("nest", { sheet });
   await world.clickLine("nest", { sheet: "custom" });
   await world.press(card(world).raw.title, "nest", { commonLine: true, kerf: "" });
@@ -350,7 +348,7 @@ test("common-line cutting: a sheet's own goes in with its kerf, or the setting's
   await world.clickLine("nest", { sheet: "custom" });
   await world.press(card(world).raw.title, "nest", { kerf: "" }); // (off: its kerf doesn't count)
   assert.deepEqual(inserted(world).map((f) => [f.params.commonLine, f.params.kerf]), [
-    [true, "4 mm"], [true, "3 mm"], [undefined, undefined], [true, "6 mm"], [undefined, undefined],
+    [true, "4 mm"], [true, "3 mm"], [false, undefined], [true, "6 mm"], [false, undefined],
   ]);
 });
 

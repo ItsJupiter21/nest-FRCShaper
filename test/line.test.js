@@ -6,8 +6,9 @@ import { worldsOf, body } from "./nest-world.js";
 const loadNest = worldsOf(afterEach);
 const labels = async (world) => (await world.visibleLines()).map((l) => l.label);
 const sheetLayouts = (world) => world.features.filter((f) => f.type === "sheetLayout");
-const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::v250ce61dd52d8d20a03ae2b0::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
-const OLDER_REF = SHEET_LAYOUT_REF.replace("250ce61dd52d8d20a03ae2b0", "7f27235ec38971792cdf279d");
+const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::vd138e20c9f0faae49cf18c91::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
+const OLDER_REF = SHEET_LAYOUT_REF.replace("d138e20c9f0faae49cf18c91", "250ce61dd52d8d20a03ae2b0");
+const OLDEST_REF = SHEET_LAYOUT_REF.replace("d138e20c9f0faae49cf18c91", "7f27235ec38971792cdf279d");
 
 test("the line: its title follows the picked part's thickness, in the person's units", async () => {
   let world = await loadNest({ units: "mm" });
@@ -76,7 +77,7 @@ test("Onshape refuses Nest's reference: the toolbar's Sheet layout; refused too:
   let world = await loadNest({ exportText: "", refuse: (ref) => ref.includes("::") });
   await world.select(["hf1"]);
   await world.clickLine("nest");
-  assert.deepEqual(world.refs, [SHEET_LAYOUT_REF, OLDER_REF, "Sheet layout"]);
+  assert.deepEqual(world.refs, [SHEET_LAYOUT_REF, OLDER_REF, OLDEST_REF, "Sheet layout"]);
   assert.equal(sheetLayouts(world).length, 1);
   world = await loadNest({ refuse: () => true });
   await world.select(["hf1"]);
@@ -102,7 +103,10 @@ test("Nest's references are full ones, as ps.addTool takes them; an older versio
   await world.select(["hf1"]);
   await world.clickLine("nest");
   assert.deepEqual(world.refs, [SHEET_LAYOUT_REF, OLDER_REF]);
-  for (const ref of [SHEET_LAYOUT_REF, OLDER_REF]) assert.match(ref, /^d[0-9a-f]{24}::v[0-9a-f]{24}::e[0-9a-f]{24}::m[0-9a-f]{24}#sheetLayout$/);
+  // (one from before Parts in holes and Common-line cutting would refuse them)
+  const { params } = sheetLayouts(world)[0];
+  assert.deepEqual(["partsInHoles", "commonLine", "zones"].filter((k) => k in params), []);
+  for (const ref of [SHEET_LAYOUT_REF, OLDER_REF, OLDEST_REF]) assert.match(ref, /^d[0-9a-f]{24}::v[0-9a-f]{24}::e[0-9a-f]{24}::m[0-9a-f]{24}#sheetLayout$/);
   assert.equal(sheetLayouts(world).length, 1);
 });
 
@@ -128,7 +132,7 @@ test("an insert that fails for another reason isn't tried again with another ref
   world = await loadNest({ refuse: (ref) => ref.includes("::") || "a sketch is open" });
   await world.select(["hf1"]);
   await world.clickLine("nest");
-  assert.equal(world.refs.length, 3); // the toolbar's is the last, whatever it says
+  assert.equal(world.refs.length, 4); // the toolbar's is the last, whatever it says
   assert.equal(world.notes.at(-1), "Close the open dialog or sketch in Onshape, then try again.");
 });
 
