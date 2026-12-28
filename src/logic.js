@@ -197,10 +197,10 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault, saved
 
 /**
  * Sheet layout's parameters for an insert (by Onshape's own ids, as sheetLayout.fs names them).
- * `every`: every part of this thickness (one pick, or "All … thick"); else the picked parts. `zones` (rows) and `partsInHoles`
- * only when given: versions of Sheet layout before them refuse them.
+ * `every`: every part of this thickness (one pick, or "All … thick"); else the picked parts. `zones` (rows), `partsInHoles`
+ * and `commonLine` (with its `kerf`, mm) only when given: versions of Sheet layout before them refuse them.
  */
-export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles }) {
+export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles, commonLine, kerf }) {
   const params = {
     pick: every ? "THICKNESS" : "PICK",
     width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
@@ -213,6 +213,8 @@ export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr,
   else params.items = parts.map((part) => ({ part, copies: 1 }));
   if (zones?.length) params.zones = zones;
   if (partsInHoles !== undefined) params.partsInHoles = partsInHoles;
+  if (commonLine !== undefined) params.commonLine = commonLine;
+  if (commonLine) params.kerf = lengthExpr(kerf);
   return params;
 }
 
@@ -237,19 +239,25 @@ export function exportState(feature, variable) {
 }
 
 /**
- * The export as nest-pack gets it: its own `settings.partsInHoles` if it has one; otherwise the setting, the export then
- * passed on as `nest-layout 4`. Gives an object for parseExport, or the text as it was when it isn't JSON (parseExport says why).
+ * The export as nest-pack gets it: its own `partsInHoles` and `commonLine` (with its `kerf`) where it has them; otherwise the
+ * settings', the export then passed on as `nest-layout 4`. Gives an object for parseExport, or the text as it was when it isn't JSON (parseExport says why).
  */
-export function withPartsInHoles(text, partsInHoles) {
+export function withSettings(text, { partsInHoles, commonLine, kerf }) {
   let data;
   try {
     data = JSON.parse(text);
   } catch {
     return text;
   }
-  if (!data || typeof data !== "object" || !data.settings || "partsInHoles" in data.settings) return data;
+  if (!data || typeof data !== "object" || !data.settings) return data;
+  const s = data.settings;
+  if ("partsInHoles" in s && "commonLine" in s) return data;
   if (data.format === "nest-layout 3") data.format = "nest-layout 4";
-  data.settings.partsInHoles = !!partsInHoles;
+  if (!("partsInHoles" in s)) s.partsInHoles = !!partsInHoles;
+  if (!("commonLine" in s)) {
+    s.commonLine = !!commonLine;
+    if (commonLine) s.kerf = kerf;
+  }
   return data;
 }
 
@@ -265,10 +273,11 @@ export function headline({ placedCount, total, sheets, ended }) {
   return placedCount >= total ? `All ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}` : `${count(placedCount)} of ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}`;
 }
 
-/** "71% packed, 120 mm free on the last sheet. 1,234 tries in 12 s." */
-export function statusLine({ use, sheets, tries, ms, units }) {
+/** "71% packed, 120 mm free on the last sheet. Shared cuts: 12% less cutting. 1,234 tries in 12 s." `common`: nest-pack's commonLines. */
+export function statusLine({ use, common, sheets, tries, ms, units }) {
   const parts = [];
   if (use) parts.push(`${Math.round(use.efficiency * 100)}% packed, ${length(use.free, units, units === "in" ? 1 : 0)} free ${sheets === 1 ? "on the sheet" : "on the last sheet"}.`);
+  if (common?.total > 0) parts.push(`Shared cuts: ${Math.round((100 * common.saved) / common.total)}% less cutting.`);
   parts.push(`${count(tries)} ${tries === 1 ? "try" : "tries"} in ${Math.floor(ms / 1000)} s.`);
   return parts.join(" ");
 }

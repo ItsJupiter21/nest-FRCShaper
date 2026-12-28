@@ -13045,7 +13045,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
     return pills;
   }
-  function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles }) {
+  function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles, commonLine, kerf }) {
     const params = {
       pick: every ? "THICKNESS" : "PICK",
       width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
@@ -13058,6 +13058,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     else params.items = parts.map((part) => ({ part, copies: 1 }));
     if (zones?.length) params.zones = zones;
     if (partsInHoles !== void 0) params.partsInHoles = partsInHoles;
+    if (commonLine !== void 0) params.commonLine = commonLine;
+    if (commonLine) params.kerf = lengthExpr(kerf);
     return params;
   }
   var isSheetLayout = (f) => f.type === "sheetLayout";
@@ -13067,16 +13069,22 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (variable.value) return { kind: "ok", text: variable.value };
     return { kind: feature.params?.layout ? "laidOut" : "noParts" };
   }
-  function withPartsInHoles(text, partsInHoles) {
+  function withSettings(text, { partsInHoles, commonLine, kerf }) {
     let data;
     try {
       data = JSON.parse(text);
     } catch {
       return text;
     }
-    if (!data || typeof data !== "object" || !data.settings || "partsInHoles" in data.settings) return data;
+    if (!data || typeof data !== "object" || !data.settings) return data;
+    const s = data.settings;
+    if ("partsInHoles" in s && "commonLine" in s) return data;
     if (data.format === "nest-layout 3") data.format = "nest-layout 4";
-    data.settings.partsInHoles = !!partsInHoles;
+    if (!("partsInHoles" in s)) s.partsInHoles = !!partsInHoles;
+    if (!("commonLine" in s)) {
+      s.commonLine = !!commonLine;
+      if (commonLine) s.kerf = kerf;
+    }
     return data;
   }
   var totalCopies = (data) => (data?.parts ?? []).reduce((n, p) => n + (Number(p.copies) || 0), 0);
@@ -13085,9 +13093,10 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     const s = `${count(sheets)} ${sheets === 1 ? "sheet" : "sheets"}`;
     return placedCount >= total ? `All ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}` : `${count(placedCount)} of ${count(total)} ${total === 1 ? "part" : "parts"} on ${s}`;
   }
-  function statusLine({ use, sheets, tries, ms, units: units2 }) {
+  function statusLine({ use, common, sheets, tries, ms, units: units2 }) {
     const parts = [];
     if (use) parts.push(`${Math.round(use.efficiency * 100)}% packed, ${length(use.free, units2, units2 === "in" ? 1 : 0)} free ${sheets === 1 ? "on the sheet" : "on the last sheet"}.`);
+    if (common?.total > 0) parts.push(`Shared cuts: ${Math.round(100 * common.saved / common.total)}% less cutting.`);
     parts.push(`${count(tries)} ${tries === 1 ? "try" : "tries"} in ${Math.floor(ms / 1e3)} s.`);
     return parts.join(" ");
   }
@@ -13325,6 +13334,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   var ZONE = { min: 0.1, max: 1e4 };
   var MARGIN = { min: 0, max: 200 };
   var SPACING = { min: 0.1, max: 100 };
+  var KERF = { min: 0, max: 20 };
   var REPEAT = { min: 2, max: 100 };
   var NAME_MAX = 34;
   var SET_MAX = 60;
@@ -13378,9 +13388,14 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       if (!inside(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
       own2[key] = v[key];
     }
-    if (v.partsInHoles !== void 0) {
-      if (typeof v.partsInHoles !== "boolean") return { problem: "Its parts in holes has to be true or false." };
-      own2.partsInHoles = v.partsInHoles;
+    for (const [key, what] of [["partsInHoles", "parts in holes"], ["commonLine", "common-line cutting"]]) {
+      if (v[key] === void 0) continue;
+      if (typeof v[key] !== "boolean") return { problem: `Its ${what} has to be true or false.` };
+      own2[key] = v[key];
+    }
+    if (own2.commonLine && v.kerf !== void 0) {
+      if (!inside(v.kerf, KERF)) return { problem: `Its kerf has to be ${KERF.min} to ${KERF.max} mm.` };
+      own2.kerf = v.kerf;
     }
     return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones, ...own2 } };
   }
@@ -13481,7 +13496,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   var offered = (sheets) => {
     const labels = labelsOf(sheets);
     return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones, margin: s.margin, spacing: s.spacing, partsInHoles: s.
-    partsInHoles }));
+    partsInHoles, commonLine: s.commonLine, kerf: s.kerf }));
   };
   var mm = (v) => `${Number(v.toFixed(6))} mm`;
   var zoneRows = (zones) => zones.map((z) => {
@@ -13527,13 +13542,13 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   // src/editor.js
   var NEW = "new";
   var FRESH = { set: "", name: "", width: 1e3, height: 600, zones: [] };
-  var HOLES = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
+  var CHOICE = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
   var ZONES = {
     strip: { kind: "strip", side: "right", depth: 100 },
     rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
     circle: { kind: "circle", x: 25, y: 25, diameter: 20 }
   };
-  function createEditor({ api, read, write, saved }) {
+  function createEditor({ api, kerf, read, write, saved }) {
     let panel = null;
     let sheets = [];
     let keys2 = [];
@@ -13574,7 +13589,9 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         ...draft.margin === void 0 ? [] : [mm2("margin", "Edge margin", draft.margin, MARGIN)],
         { id: "ownSpacing", type: "switch", label: "Its own spacing", value: draft.spacing !== void 0 },
         ...draft.spacing === void 0 ? [] : [mm2("spacing", "Spacing", draft.spacing, SPACING)],
-        pick("holes", "Parts in holes", draft.partsInHoles === void 0 ? "setting" : draft.partsInHoles ? "yes" : "no", HOLES)
+        pick("holes", "Parts in holes", draft.partsInHoles === void 0 ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
+        pick("common", "Common-line cutting", draft.commonLine === void 0 ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
+        ...draft.commonLine ? [mm2("kerf", "Kerf (how wide the cut is)", draft.kerf ?? kerf(), KERF)] : []
       ];
       const z = draft.zones[zone];
       if (!z) return out;
@@ -13686,8 +13703,17 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
           other = true;
         } else if (draft[key] !== void 0) put(draft, key, v[key]);
       }
-      if (v.holes === "setting") delete draft.partsInHoles;
-      else if (Object.hasOwn(HOLES, v.holes ?? "")) draft.partsInHoles = v.holes === "yes";
+      const choice = (key, c) => {
+        if (c === "setting") delete draft[key];
+        else if (Object.hasOwn(CHOICE, c ?? "")) draft[key] = c === "yes";
+      };
+      choice("partsInHoles", v.holes);
+      const had = !!draft.commonLine;
+      choice("commonLine", v.common);
+      if (had !== !!draft.commonLine) other = true;
+      else if (had) put(draft, "kerf", v.kerf);
+      if (!draft.commonLine) delete draft.kerf;
+      else draft.kerf ??= kerf();
       const z = draft.zones[zone];
       if (z && v.zone === `z${zone}`) {
         if (v.kind !== z.kind && Object.hasOwn(ZONES, v.kind)) {
@@ -13904,8 +13930,12 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       if (points <= max || tol > 1e3) return parts;
     }
   }
-  function drawingOf(data, placed, sheets, maxPoints = MAX_POINTS) {
-    if (isTall(data)) return drawingOf(turnData(data), placedTurned(placed, data), sheets, maxPoints);
+  function drawingOf(data, placed, sheets, { maxPoints = MAX_POINTS, shared = [] } = {}) {
+    if (isTall(data)) {
+      const W3 = data.settings.sheet.width;
+      const turned2 = shared.map((s) => ({ ...s, paths: s.paths.map((path) => path.map((p) => ({ x: p.y, y: W3 - p.x }))) }));
+      return drawingOf(turnData(data), placedTurned(placed, data), sheets, { maxPoints, shared: turned2 });
+    }
     const { width: W2, height: H, margin: M } = data.settings.sheet;
     const count2 = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
     const shapes = [];
@@ -13938,6 +13968,9 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       if (size >= 9)
         shapes.push({ kind: "text", x: round((x0 + x1) / 2), y: round((y0 + y1) / 2 + size * (MIDDLE - 0.35)), text: id, size: round(size), page: c.sheet });
     }
+    const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5e3 - shapes.length);
+    for (const { sheet, path } of cuts)
+      shapes.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
     return { shapes, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE + H + 8]), zoom: false };
   }
   var round = (v) => Math.round(v * 100) / 100;
@@ -28322,8 +28355,12 @@ ENDTAB"];
           if (points <= max || tol > 1e3) return parts;
         }
       }
-      function drawingOf2(data2, placed, sheets, maxPoints = MAX_POINTS2) {
-        if (isTall2(data2)) return drawingOf2(turnData2(data2), placedTurned2(placed, data2), sheets, maxPoints);
+      function drawingOf2(data2, placed, sheets, { maxPoints = MAX_POINTS2, shared = [] } = {}) {
+        if (isTall2(data2)) {
+          const W22 = data2.settings.sheet.width;
+          const turned3 = shared.map((s) => ({ ...s, paths: s.paths.map((path) => path.map((p) => ({ x: p.y, y: W22 - p.x }))) }));
+          return drawingOf2(turnData2(data2), placedTurned2(placed, data2), sheets, { maxPoints, shared: turned3 });
+        }
         const { width: W2, height: H, margin: M } = data2.settings.sheet;
         const count2 = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
         const shapes = [];
@@ -28356,6 +28393,9 @@ ENDTAB"];
           if (size >= 9)
             shapes.push({ kind: "text", x: round2((x0 + x1) / 2), y: round2((y0 + y1) / 2 + size * (MIDDLE2 - 0.35)), text: id, size: round2(size), page: c.sheet });
         }
+        const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5e3 - shapes.length);
+        for (const { sheet, path } of cuts)
+          shapes.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
         return { shapes, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE2 + H + 8]), zoom: false };
       }
       var round2 = (v) => Math.round(v * 100) / 100;
@@ -28363,7 +28403,9 @@ ENDTAB"];
       function check({ layout, sheets }) {
         const { problems, placed, missing } = checkLayout2(data, layout);
         if (problems.length) return { problems };
-        return { problems, placed: placed.length, missing, use: lastSheetUse2(data, placed), drawing: drawingOf2(data, placed, sheets) };
+        const shared = data.settings.commonLine === true ? commonLines2(data, layout, placed) : null;
+        const common = shared && { saved: shared.saved, total: shared.total };
+        return { problems, placed: placed.length, missing, use: lastSheetUse2(data, placed), common, drawing: drawingOf2(data, placed, sheets, { shared: shared?.sheets }) };
       }
       self.onmessage = ({ data: m }) => {
         if (m.type === "job") {
@@ -28406,7 +28448,7 @@ ENDTAB"];
   var dialogOpen = (e) => /dialog|sketch/i.test(why(e));
   var busy = (e) => /busy/i.test(why(e));
   var refRefused = (e) => /invalid type|didn't take that version/i.test(why(e));
-  var SETTING_IDS = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "featureLimit", "noOriginCube", "linkedRef"];
+  var SETTING_IDS = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "commonLine", "kerf", "featureLimit", "noOriginCube", "linkedRef"];
   var settings = {};
   var units = "in";
   async function loadSettings() {
@@ -28425,9 +28467,11 @@ ENDTAB"];
       frcshaper.log("Nest: couldn't read the saved sheets", why(e));
     }
   }
+  var ownSettings = () => ({ partsInHoles: settings.partsInHoles !== false, commonLine: settings.commonLine === true, kerf: Number(settings.kerf ?? 0.2) });
   var sheetsNow = () => sheetsOnOffer(settings.ownSheet);
   var editor = createEditor({
     api: frcshaper,
+    kerf: () => ownSettings().kerf,
     read: () => frcshaper.storage.get("sheets"),
     write: (items) => frcshaper.storage.set("sheets", items),
     saved: async () => {
@@ -28554,6 +28598,7 @@ ENDTAB"];
   }
   async function askCustom(what, title, start = null) {
     await closeCustom();
+    const mine = ownSettings();
     const last = start ?? await frcshaper.storage.get("custom").catch(() => null) ?? {};
     const sheets = sheetsNow();
     const known = (id) => sheets.some((s) => s.id === id);
@@ -28568,19 +28613,21 @@ ENDTAB"];
       },
       { id: "spacing", type: "number", unit: "mm", label: "Spacing", ...SPACING, value: number(last.spacing, SPACING, spacingOf(defaultSpacing(units)).mm) },
       { id: "margin", type: "number", unit: "mm", label: "Edge margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
-      { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? settings.partsInHoles !== false }
+      { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? mine.partsInHoles },
+      { id: "commonLine", type: "switch", label: "Common-line cutting", value: start?.commonLine ?? mine.commonLine },
+      { id: "kerf", type: "number", unit: "mm", label: "Kerf (common-line cutting)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) }
     ];
     let going = false;
     const nest = async (v) => {
       if (going) return;
-      const bad = fields.filter((f) => f.type === "number" && typeof v[f.id] !== "number").map((f) => f.label);
+      const bad = fields.filter((f) => f.type === "number" && (f.id !== "kerf" || v.commonLine) && typeof v[f.id] !== "number").map((f) => f.label);
       if (bad.length) return customCard?.update({ body: `${bad.join(" and ")} ${bad.length > 1 ? "are" : "is"} empty or out of range.` });
       const sheet = sheets.find((s) => s.id === v.sheet);
       if (!sheet) return;
       going = true;
       await closeCustom();
       frcshaper.storage.set("custom", { sheet: v.sheet, spacing: v.spacing }).catch((e) => frcshaper.log("Nest: couldn't keep the custom sheet", why(e)));
-      const done = await insert({ ...what, sheet: { ...sheet, margin: v.margin, partsInHoles: v.partsInHoles }, spacingExpr: lengthExpr(v.spacing) });
+      const done = await insert({ ...what, sheet: { ...sheet, margin: v.margin, partsInHoles: v.partsInHoles, commonLine: v.commonLine, kerf: v.kerf }, spacingExpr: lengthExpr(v.spacing) });
       if (done === false) await askCustom(what, title, v);
     };
     customCard = await frcshaper.ui.card({
@@ -28592,13 +28639,16 @@ ENDTAB"];
   }
   async function insert({ every, thickness, parts, sheet, spacingExpr }) {
     const zones = sheet.zones?.length ? sheet.zones : null;
-    const partsInHoles = sheet.partsInHoles ?? settings.partsInHoles !== false;
-    const newer = !!zones || partsInHoles !== (settings.partsInHoles !== false);
+    const mine = ownSettings();
+    const partsInHoles = sheet.partsInHoles ?? mine.partsInHoles;
+    const commonLine = sheet.commonLine ?? mine.commonLine;
+    const kerf = sheet.kerf ?? mine.kerf;
+    const newer = !!zones || partsInHoles !== mine.partsInHoles || commonLine !== mine.commonLine || commonLine && kerf !== mine.kerf;
     const refs = layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
     if (!refs.length) {
       await frcshaper.ui.note(
-        zones ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.` : "Parts in holes other than in Nest's settings needs a newer Sheet layout than this Nest has. C\
-hange it in the settings instead."
+        zones ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.` : "Parts in holes or common-line cutting other than in Nest's settings needs a newer Sheet layou\
+t than this Nest has. Change it in the settings instead."
       );
       return false;
     }
@@ -28613,7 +28663,7 @@ hange it in the settings instead."
         spacingExpr,
         margin: Number(sheet.margin ?? settings.margin ?? 10),
         ...zones ? { zones: zoneRows(zones) } : {},
-        ...has ? { partsInHoles } : {}
+        ...has ? { partsInHoles, commonLine, kerf } : {}
       });
       try {
         feature = await frcshaper.ps.featureScript(ref, params);
@@ -28773,7 +28823,7 @@ hange it in the settings instead."
       clearRun();
       return;
     }
-    const parsed = parseExport(withPartsInHoles(state.text, settings.partsInHoles !== false));
+    const parsed = parseExport(withSettings(state.text, ownSettings()));
     if (parsed.error) {
       stopRun("stopped");
       clearRun();
@@ -28850,8 +28900,8 @@ hange it in the settings instead."
     W.problem = answer.error ? `it couldn't be checked (${answer.error})` : answer.problems[0] ?? null;
     if (W.problem) frcshaper.log("Nest: a layout that didn't pass the check isn't shown:", W.problem);
     else {
-      const { placed, missing, use, drawing } = answer;
-      show({ layout: best.layout, text: JSON.stringify(best.layout), sheets: best.sheets, tooBig: best.tooBig, placed, missing, use, drawing });
+      const { placed, missing, use, common, drawing } = answer;
+      show({ layout: best.layout, text: JSON.stringify(best.layout), sheets: best.sheets, tooBig: best.tooBig, placed, missing, use, common, drawing });
       if (W.applied && !W.applying && !W.result.endsWith(BETTER)) W.result = `${W.result} ${BETTER}`.trim();
     }
     render();
@@ -28881,7 +28931,7 @@ hange it in the settings instead."
       }
     } else {
       const ended = !!W.ended && !checker.checking;
-      const status = statusLine({ use: shown?.use, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
+      const status = statusLine({ use: shown?.use, common: shown?.common, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
       buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown || W.applying, onClick: () => apply() });
       const stop = () => {
         stopRun("stopped");

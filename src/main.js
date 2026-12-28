@@ -11,7 +11,7 @@ import * as L from "./logic.js";
 import { createChecker } from "./checker.js";
 import { createWindow } from "./window.js";
 import { createEditor } from "./editor.js";
-import { MARGIN, SPACING, exportedZones, offered, readSheets, zoneRows } from "./sheets.js";
+import { KERF, MARGIN, SPACING, exportedZones, offered, readSheets, zoneRows } from "./sheets.js";
 import { drawingOf } from "./drawing.js";
 import { engineBytes } from "./engine-bytes.js";
 import { packWorker } from "./gen/pack-worker.js";
@@ -30,7 +30,7 @@ const sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a
 export const SHEET_LAYOUT_REF = sheetLayoutRef("250ce61dd52d8d20a03ae2b0");
 export const SHEET_LAYOUT_OLDER = sheetLayoutRef("7f27235ec38971792cdf279d");
 export const SHEET_LAYOUT_NAME = "Sheet layout";
-/** Newest first. `zones`: it has the No-go zones and Parts in holes inputs (none released yet: add its version here). */
+/** Newest first. `zones`: it has the No-go zones, Parts in holes and Common-line cutting inputs (none released yet: add its version here). */
 const RELEASED = [
   { ref: SHEET_LAYOUT_REF, zones: false },
   { ref: SHEET_LAYOUT_OLDER, zones: false },
@@ -56,7 +56,7 @@ const refRefused = (e) => /invalid type|didn't take that version/i.test(why(e));
 
 // ── Settings and where we are ─────────────────────────────────────────────────────────────────────────────────────────
 
-const SETTING_IDS = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "featureLimit", "noOriginCube", "linkedRef"];
+const SETTING_IDS = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "commonLine", "kerf", "featureLimit", "noOriginCube", "linkedRef"];
 const settings = {};
 let units = "in";
 
@@ -79,10 +79,13 @@ async function loadSheets() {
     frcshaper.log("Nest: couldn't read the saved sheets", why(e));
   }
 }
+/** What Settings says about packing, for what a sheet or a Sheet layout doesn't say itself. */
+const ownSettings = () => ({ partsInHoles: settings.partsInHoles !== false, commonLine: settings.commonLine === true, kerf: Number(settings.kerf ?? 0.2) });
 const sheetsNow = () => L.sheetsOnOffer(settings.ownSheet);
 
 const editor = createEditor({
   api: frcshaper,
+  kerf: () => ownSettings().kerf,
   read: () => frcshaper.storage.get("sheets"),
   write: (items) => frcshaper.storage.set("sheets", items),
   saved: async () => {
@@ -234,11 +237,12 @@ function closeCustom() {
 }
 
 /**
- * Custom… in the Sheet pill: a card with the usual sheets, the spacing, the edge margin and parts in holes. The sheet and the
- * spacing start as they were last used here, the other two as in the settings; `start`: what the person had, when it is shown again.
+ * Custom… in the Sheet pill: a card with the usual sheets, the spacing, the edge margin, parts in holes and common-line cutting. The sheet
+ * and the spacing start as they were last used here, the others as in the settings; `start`: what the person had, when it is shown again.
  */
 async function askCustom(what, title, start = null) {
   await closeCustom();
+  const mine = ownSettings();
   const last = start ?? (await frcshaper.storage.get("custom").catch(() => null)) ?? {};
   const sheets = sheetsNow();
   const known = (id) => sheets.some((s) => s.id === id);
@@ -251,12 +255,14 @@ async function askCustom(what, title, start = null) {
     },
     { id: "spacing", type: "number", unit: "mm", label: "Spacing", ...SPACING, value: number(last.spacing, SPACING, L.spacingOf(L.defaultSpacing(units)).mm) },
     { id: "margin", type: "number", unit: "mm", label: "Edge margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
-    { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? settings.partsInHoles !== false },
+    { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? mine.partsInHoles },
+    { id: "commonLine", type: "switch", label: "Common-line cutting", value: start?.commonLine ?? mine.commonLine },
+    { id: "kerf", type: "number", unit: "mm", label: "Kerf (common-line cutting)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) },
   ];
   let going = false;
   const nest = async (v) => {
     if (going) return;
-    const bad = fields.filter((f) => f.type === "number" && typeof v[f.id] !== "number").map((f) => f.label);
+    const bad = fields.filter((f) => f.type === "number" && (f.id !== "kerf" || v.commonLine) && typeof v[f.id] !== "number").map((f) => f.label);
     if (bad.length) return customCard?.update({ body: `${bad.join(" and ")} ${bad.length > 1 ? "are" : "is"} empty or out of range.` });
     const sheet = sheets.find((s) => s.id === v.sheet);
     if (!sheet) return;
@@ -264,7 +270,7 @@ async function askCustom(what, title, start = null) {
     await closeCustom();
     // (not waited for: the click is for the insert)
     frcshaper.storage.set("custom", { sheet: v.sheet, spacing: v.spacing }).catch((e) => frcshaper.log("Nest: couldn't keep the custom sheet", why(e)));
-    const done = await insert({ ...what, sheet: { ...sheet, margin: v.margin, partsInHoles: v.partsInHoles }, spacingExpr: L.lengthExpr(v.spacing) });
+    const done = await insert({ ...what, sheet: { ...sheet, margin: v.margin, partsInHoles: v.partsInHoles, commonLine: v.commonLine, kerf: v.kerf }, spacingExpr: L.lengthExpr(v.spacing) });
     if (done === false) await askCustom(what, title, v); // (nothing went in: what was filled in is still there)
   };
   customCard = await frcshaper.ui.card({
@@ -278,15 +284,18 @@ async function askCustom(what, title, start = null) {
 /** Inserts Sheet layout (inside the person's click), waits for its export, and opens the window on it. false: nothing went in. */
 async function insert({ every, thickness, parts, sheet, spacingExpr }) {
   const zones = sheet.zones?.length ? sheet.zones : null;
-  const partsInHoles = sheet.partsInHoles ?? settings.partsInHoles !== false;
-  // (without the feature's own box, the window goes by the setting)
-  const newer = !!zones || partsInHoles !== (settings.partsInHoles !== false);
+  const mine = ownSettings();
+  const partsInHoles = sheet.partsInHoles ?? mine.partsInHoles;
+  const commonLine = sheet.commonLine ?? mine.commonLine;
+  const kerf = sheet.kerf ?? mine.kerf;
+  // (without the feature's own boxes, the window goes by the settings)
+  const newer = !!zones || partsInHoles !== mine.partsInHoles || commonLine !== mine.commonLine || (commonLine && kerf !== mine.kerf);
   const refs = L.layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
   if (!refs.length) {
     await frcshaper.ui.note(
       zones
         ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.`
-        : "Parts in holes other than in Nest's settings needs a newer Sheet layout than this Nest has. Change it in the settings instead.",
+        : "Parts in holes or common-line cutting other than in Nest's settings needs a newer Sheet layout than this Nest has. Change it in the settings instead.",
     );
     return false;
   }
@@ -297,7 +306,7 @@ async function insert({ every, thickness, parts, sheet, spacingExpr }) {
       every, thickness, parts, sheet, spacingExpr,
       margin: Number(sheet.margin ?? settings.margin ?? 10),
       ...(zones ? { zones: zoneRows(zones) } : {}),
-      ...(has ? { partsInHoles } : {}),
+      ...(has ? { partsInHoles, commonLine, kerf } : {}),
     });
     try {
       feature = await frcshaper.ps.featureScript(ref, params);
@@ -475,7 +484,7 @@ function startForCurrent() {
     clearRun();
     return;
   }
-  const parsed = parseExport(L.withPartsInHoles(state.text, settings.partsInHoles !== false));
+  const parsed = parseExport(L.withSettings(state.text, ownSettings()));
   if (parsed.error) {
     stopRun("stopped");
     clearRun();
@@ -557,8 +566,8 @@ function gotChecked(best, answer) {
   W.problem = answer.error ? `it couldn't be checked (${answer.error})` : (answer.problems[0] ?? null);
   if (W.problem) frcshaper.log("Nest: a layout that didn't pass the check isn't shown:", W.problem);
   else {
-    const { placed, missing, use, drawing } = answer;
-    show({ layout: best.layout, text: JSON.stringify(best.layout), sheets: best.sheets, tooBig: best.tooBig, placed, missing, use, drawing });
+    const { placed, missing, use, common, drawing } = answer;
+    show({ layout: best.layout, text: JSON.stringify(best.layout), sheets: best.sheets, tooBig: best.tooBig, placed, missing, use, common, drawing });
     if (W.applied && !W.applying && !W.result.endsWith(BETTER)) W.result = `${W.result} ${BETTER}`.trim(); // "Applied. A better…"
   }
   render();
@@ -590,7 +599,7 @@ function spec(refused) {
   } else {
     // (stopped with a layout still being checked: it isn't "No layout" yet)
     const ended = !!W.ended && !checker.checking;
-    const status = L.statusLine({ use: shown?.use, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
+    const status = L.statusLine({ use: shown?.use, common: shown?.common, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
     // Apply is the main button, and Enter presses it (in the window: Esc, with no Escape button, closes it)
     buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown || W.applying, onClick: () => apply() });
     const stop = () => {

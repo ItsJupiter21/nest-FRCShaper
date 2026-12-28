@@ -6,13 +6,13 @@ import { readFileSync } from "node:fs";
 import { parseExport, startNesting, checkLayout } from "nest-pack";
 import { packWorker } from "../src/gen/pack-worker.js";
 import { engineBytes } from "../src/engine-bytes.js";
-import { withPartsInHoles } from "../src/logic.js";
+import { withSettings } from "../src/logic.js";
 import { webWorker } from "./web-worker.js";
 
 const SAMPLE = readFileSync(new URL("./fixtures/sample-export.json", import.meta.url), "utf8");
 
 function nest(text, { bytes = engineBytes(), quietMs = 1500 } = {}) {
-  const { data, error } = parseExport(withPartsInHoles(text, true));
+  const { data, error } = parseExport(withSettings(text, { partsInHoles: true }));
   assert.equal(error, undefined);
   const bests = [];
   const run = startNesting(data, {
@@ -40,7 +40,7 @@ test("the workers pack with the sparrow engine, from the bytes the mod passes in
 });
 
 test("parts in holes reach the engine (the export didn't say, so the setting is added as nest-layout 4)", () => {
-  const data = withPartsInHoles(SAMPLE, true);
+  const data = withSettings(SAMPLE, { partsInHoles: true });
   assert.equal(data.format, "nest-layout 4");
   assert.equal(data.settings.partsInHoles, true);
   assert.equal(parseExport(data).error, undefined);

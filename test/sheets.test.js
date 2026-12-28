@@ -246,3 +246,13 @@ test("the pills with saved sheets: only those, with what they give, then Customâ
   assert.deepEqual(pills({ picks: 2, saved }).map((p) => p.id), ["parts", "sheet"]);
   assert.deepEqual(pills({ saved: [] }).map((p) => [p.id, p.label, p.default]), [["sheet", "Sheet", "4x8ft"], ["spacing", "Spacing", "mm:10"]]);
 });
+
+test("a sheet's own common-line cutting, with or without its kerf; a kerf without it is left out", () => {
+  const read = (own) => S.readSheet({ ...PC, ...own });
+  assert.deepEqual(read({ commonLine: true, kerf: 4 }).sheet, { ...PC, commonLine: true, kerf: 4 });
+  assert.deepEqual(read({ commonLine: true }).sheet, { ...PC, commonLine: true });
+  assert.deepEqual(read({ commonLine: false, kerf: 4 }).sheet, { ...PC, commonLine: false });
+  assert.deepEqual(read({ kerf: 4 }).sheet, PC);
+  assert.match(read({ commonLine: "yes" }).problem, /common-line cutting/);
+  for (const kerf of [-1, 21, "4", null]) assert.match(read({ commonLine: true, kerf }).problem, /kerf/);
+});

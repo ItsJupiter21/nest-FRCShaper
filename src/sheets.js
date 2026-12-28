@@ -7,7 +7,7 @@
 //       { kind: "circle", x, y, diameter, repeat? } ] }           x, y: its middle
 //   repeat: { count, stepX, stepY }: that many in a row
 //   and, each only if the sheet has its own (else Nest's setting, or the Spacing pill, counts):
-//     margin, spacing (mm), partsInHoles (true or false)
+//     margin, spacing (mm), partsInHoles (true or false), commonLine (true or false; true may have its kerf, mm)
 //
 // or a set, several sheets in one file: { format: "nest-sheet 1", name, sheets: [ { name, width, height, zones }, … ] }
 //
@@ -25,6 +25,7 @@ export const ZONE = { min: 0.1, max: 10_000 };
 /** mm: a sheet's own edge margin (as the setting has it) and spacing (as the pill takes it). */
 export const MARGIN = { min: 0, max: 200 };
 export const SPACING = { min: 0.1, max: 100 };
+export const KERF = { min: 0, max: 20 };
 export const REPEAT = { min: 2, max: 100 };
 /** A sheet's id in the pill is "saved:" and its name, and FRCShaper cuts ids to 40 characters. */
 const NAME_MAX = 34;
@@ -87,9 +88,14 @@ export function readSheet(v) {
     if (!inside(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
     own[key] = v[key];
   }
-  if (v.partsInHoles !== undefined) {
-    if (typeof v.partsInHoles !== "boolean") return { problem: "Its parts in holes has to be true or false." };
-    own.partsInHoles = v.partsInHoles;
+  for (const [key, what] of [["partsInHoles", "parts in holes"], ["commonLine", "common-line cutting"]]) {
+    if (v[key] === undefined) continue;
+    if (typeof v[key] !== "boolean") return { problem: `Its ${what} has to be true or false.` };
+    own[key] = v[key];
+  }
+  if (own.commonLine && v.kerf !== undefined) {
+    if (!inside(v.kerf, KERF)) return { problem: `Its kerf has to be ${KERF.min} to ${KERF.max} mm.` };
+    own.kerf = v.kerf;
   }
   return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones, ...own } };
 }
@@ -223,7 +229,7 @@ function hash(text) {
 /** The saved sheets as the line offers them (logic.js SHEETS' shape). The ids stay the same, so FRCShaper remembers the choice. */
 export const offered = (sheets) => {
   const labels = labelsOf(sheets);
-  return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones, margin: s.margin, spacing: s.spacing, partsInHoles: s.partsInHoles }));
+  return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones, margin: s.margin, spacing: s.spacing, partsInHoles: s.partsInHoles, commonLine: s.commonLine, kerf: s.kerf }));
 };
 
 const mm = (v) => `${Number(v.toFixed(6))} mm`;

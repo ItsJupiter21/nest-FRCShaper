@@ -1,7 +1,7 @@
 // Saved sheets as a person uses them: the panel, the line's Sheet pill, a file uploaded on FRCShaper's settings page.
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
-import { checkLayout, parseExport } from "nest-pack";
+import { checkLayout, parseExport, toDxf } from "nest-pack";
 import { readFileSync } from "node:fs";
 import { worldsOf, withPlates, pressWindow, buttons, until } from "./nest-world.js";
 
@@ -25,14 +25,14 @@ async function editor() {
 
 test("making a sheet with zones: the panel's fields follow the zone, Save puts it in storage and in the pill", async () => {
   const world = await editor();
-  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "set", "width", "height", "ownMargin", "ownSpacing", "holes"]);
+  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "set", "width", "height", "ownMargin", "ownSpacing", "holes", "common"]);
   await world.type("panel", { name: "PC sheet" });
   await world.press("panel", "add", { name: "PC sheet" });
   assert.equal(field(world, "depth").value, 100);
   await world.type("panel", { depth: 200 });
   await world.press("panel", "add", { depth: 200 });
   await world.type("panel", { kind: "circle" });
-  assert.deepEqual(world.panel.raw.fields.slice(8).map((f) => f.id), ["zone", "kind", "x", "y", "diameter", "repeat"]);
+  assert.deepEqual(world.panel.raw.fields.slice(9).map((f) => f.id), ["zone", "kind", "x", "y", "diameter", "repeat"]);
   await world.type("panel", { repeat: true });
   await world.press("panel", "save", { x: 20, count: 4, stepX: 150 });
   assert.match(world.panel.raw.body, /Saved\./);
@@ -194,7 +194,7 @@ async function custom(opts = {}) {
 test("Custom…: Enter on the line puts nothing in yet; the card's Enter does, with all four", async () => {
   const world = await custom();
   assert.equal(inserted(world).length, 0);
-  assert.deepEqual(inCard(world), { sheet: "1000x600", spacing: 10, margin: 7, partsInHoles: true });
+  assert.deepEqual(inCard(world), { sheet: "1000x600", spacing: 10, margin: 7, partsInHoles: true, commonLine: false, kerf: 0.2 });
   const { title } = card(world).raw;
   await world.pressEnter(title, { sheet: "4x8ft", spacing: 4.2, margin: 0 });
   const { params } = inserted(world)[0];
@@ -203,7 +203,7 @@ test("Custom…: Enter on the line puts nothing in yet; the card's Enter does, w
   assert.equal(world.cards.length, 0);
   // the next time: that sheet and spacing, and the settings' margin
   await world.clickLine("nest", { sheet: "custom" });
-  assert.deepEqual(inCard(world), { sheet: "4x8ft", spacing: 4.2, margin: 7, partsInHoles: true });
+  assert.deepEqual(inCard(world), { sheet: "4x8ft", spacing: 4.2, margin: 7, partsInHoles: true, commonLine: false, kerf: 0.2 });
 });
 
 test("Custom… in inches: 3/8 in, exactly", async () => {
@@ -223,7 +223,7 @@ test("Custom…: when nothing could go in, the card is back with what was filled
   const world = await custom({ refuse: () => "a feature dialog is open" });
   await world.press(card(world).raw.title, "nest", { sheet: "2x4ft", spacing: 3, margin: 1 });
   assert.match(world.notes.at(-1), /Close the open dialog/);
-  assert.deepEqual(inCard(world), { sheet: "2x4ft", spacing: 3, margin: 1, partsInHoles: true });
+  assert.deepEqual(inCard(world), { sheet: "2x4ft", spacing: 3, margin: 1, partsInHoles: true, commonLine: false, kerf: 0.2 });
   assert.equal(world.cards.length, 1);
   await world.press(card(world).raw.title, "nest", { partsInHoles: false });
   assert.match(world.notes.at(-1), /needs a newer Sheet layout/);
@@ -235,7 +235,7 @@ test("Custom…: one card at a time, and what storage has is checked", async () 
   world.storage.custom = { sheet: "gone", spacing: "wide" };
   await world.clickLine("nest", { sheet: "custom" });
   assert.equal(world.cards.length, 1);
-  assert.deepEqual(inCard(world), { sheet: "1000x600", spacing: 10, margin: 7, partsInHoles: true });
+  assert.deepEqual(inCard(world), { sheet: "1000x600", spacing: 10, margin: 7, partsInHoles: true, commonLine: false, kerf: 0.2 });
 });
 
 test("all the way: a saved sheet with a blocked side and four clamps is packed clear of them, and applied", { timeout: 60_000 }, async () => {
@@ -304,7 +304,7 @@ test("a sheet's own edge margin, spacing and parts in holes go in; one without t
   await world.select(["hf1"]);
   // without the feature's Parts in holes box it can't be kept: not put in
   await world.clickLine("nest", { sheet: "saved:Offcut" });
-  assert.match(world.notes.at(-1), /Parts in holes other than in Nest's settings needs a newer/);
+  assert.match(world.notes.at(-1), /Parts in holes or common-line cutting other than in Nest's settings needs a newer/);
   assert.equal(inserted(world).length, 0);
   await world.setSettings({ linkedRef: "My sheet layout" });
   await world.clickLine("nest", { sheet: "saved:Offcut" });
@@ -333,4 +333,52 @@ test("Custom…: the card goes when the person goes to another tab", async () =>
   const world = await custom();
   await world.goTo("assembly");
   assert.equal(world.cards.length, 0);
+});
+
+test("common-line cutting: a sheet's own goes in with its kerf, or the setting's; Custom… has it too", async () => {
+  const world = await loadNest({ exportText: "" });
+  await upload(world, [{ ...PLAIN, commonLine: true, kerf: 4 }, { ...PLAIN, name: "B", commonLine: true }, { ...PLAIN, name: "C" }]);
+  await world.select(["hf1"]);
+  await world.clickLine("nest", { sheet: "saved:Offcut" });
+  assert.match(world.notes.at(-1), /common-line cutting other than in Nest's settings needs a newer/);
+  await world.setSettings({ linkedRef: "My sheet layout", kerf: 3 });
+  for (const sheet of ["saved:Offcut", "saved:B", "saved:C"]) await world.clickLine("nest", { sheet });
+  await world.clickLine("nest", { sheet: "custom" });
+  await world.press(card(world).raw.title, "nest", { commonLine: true, kerf: "" });
+  assert.match(card(world).raw.body, /Kerf .*empty/);
+  await world.press(card(world).raw.title, "nest", { commonLine: true, kerf: 6 });
+  await world.clickLine("nest", { sheet: "custom" });
+  await world.press(card(world).raw.title, "nest", { kerf: "" }); // (off: its kerf doesn't count)
+  assert.deepEqual(inserted(world).map((f) => [f.params.commonLine, f.params.kerf]), [
+    [true, "4 mm"], [true, "3 mm"], [undefined, undefined], [true, "6 mm"], [undefined, undefined],
+  ]);
+});
+
+test("common-line cutting in the panel: Yes starts at the setting's kerf; back to the settings takes both off", async () => {
+  const world = await editor();
+  await world.setSettings({ kerf: 3 });
+  await world.type("panel", { name: "A", common: "yes" });
+  assert.equal(field(world, "kerf").value, 3);
+  await world.press("panel", "save", { kerf: 4 });
+  assert.deepEqual([world.storage.sheets[0].commonLine, world.storage.sheets[0].kerf], [true, 4]);
+  await world.type("panel", { common: "setting" });
+  await world.press("panel", "save");
+  assert.deepEqual(Object.keys(world.storage.sheets[0]), ["format", "name", "width", "height", "zones"]);
+});
+
+test("common-line cutting all the way, beside a blocked side: shared cuts drawn, counted, in the DXF, and applied", { timeout: 60_000 }, async () => {
+  const data = JSON.parse(readFileSync(new URL("./fixtures/zones-export.json", import.meta.url), "utf8"));
+  Object.assign(data.settings, { commonLine: true, kerf: 0.2, check: `common 200;${data.settings.check}` });
+  const exportText = JSON.stringify(data);
+  const world = await loadNest(withPlates(exportText, { exportText }));
+  await world.pressKey("nest");
+  const cuts = () => world.window.raw.drawing.shapes.filter((s) => s.kind === "polyline");
+  await until(() => buttons(world).includes("apply") && cuts().length, 40_000, "a layout with shared cuts");
+  assert.match(JSON.stringify(world.window.raw.rows), /Shared cuts: \d+% less cutting/);
+  await pressWindow(world, "apply");
+  const layout = JSON.parse(world.features[0].params.layout);
+  const parsed = parseExport(exportText).data;
+  assert.deepEqual(checkLayout(parsed, layout).problems, []);
+  assert.equal(layout.settings.check, data.settings.check);
+  assert.match(toDxf(parsed, layout), /COMMON/);
 });

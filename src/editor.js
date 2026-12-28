@@ -4,7 +4,7 @@ import * as Sheets from "./sheets.js";
 
 const NEW = "new"; // the Sheet field's choice for one that isn't saved yet (a saved one is "s0", "s1", …)
 const FRESH = { set: "", name: "", width: 1000, height: 600, zones: [] };
-const HOLES = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
+const CHOICE = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
 const ZONES = {
   strip: { kind: "strip", side: "right", depth: 100 },
   rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
@@ -12,9 +12,9 @@ const ZONES = {
 };
 
 /**
- * `api`: frcshaper. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved()`: a sheet was saved or removed.
+ * `api`: frcshaper. `kerf()`: the setting's, for a sheet that starts to have its own. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved()`: a sheet was saved or removed.
  */
-export function createEditor({ api, read, write, saved }) {
+export function createEditor({ api, kerf, read, write, saved }) {
   let panel = null;
   let sheets = [];
   let keys = []; // the saved sheets' keys (sheets.js keyOf), in the Sheet field's order
@@ -59,7 +59,9 @@ export function createEditor({ api, read, write, saved }) {
       ...(draft.margin === undefined ? [] : [mm("margin", "Edge margin", draft.margin, Sheets.MARGIN)]),
       { id: "ownSpacing", type: "switch", label: "Its own spacing", value: draft.spacing !== undefined },
       ...(draft.spacing === undefined ? [] : [mm("spacing", "Spacing", draft.spacing, Sheets.SPACING)]),
-      pick("holes", "Parts in holes", draft.partsInHoles === undefined ? "setting" : draft.partsInHoles ? "yes" : "no", HOLES),
+      pick("holes", "Parts in holes", draft.partsInHoles === undefined ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
+      pick("common", "Common-line cutting", draft.commonLine === undefined ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
+      ...(draft.commonLine ? [mm("kerf", "Kerf (how wide the cut is)", draft.kerf ?? kerf(), Sheets.KERF)] : []),
     ];
     const z = draft.zones[zone];
     if (!z) return out;
@@ -180,8 +182,17 @@ export function createEditor({ api, read, write, saved }) {
         other = true;
       } else if (draft[key] !== undefined) put(draft, key, v[key]);
     }
-    if (v.holes === "setting") delete draft.partsInHoles;
-    else if (Object.hasOwn(HOLES, v.holes ?? "")) draft.partsInHoles = v.holes === "yes";
+    const choice = (key, c) => {
+      if (c === "setting") delete draft[key];
+      else if (Object.hasOwn(CHOICE, c ?? "")) draft[key] = c === "yes";
+    };
+    choice("partsInHoles", v.holes);
+    const had = !!draft.commonLine;
+    choice("commonLine", v.common);
+    if (had !== !!draft.commonLine) other = true;
+    else if (had) put(draft, "kerf", v.kerf);
+    if (!draft.commonLine) delete draft.kerf;
+    else draft.kerf ??= kerf();
     const z = draft.zones[zone];
     // (values of another zone's fields, from before the panel showed this one's, aren't this one's)
     if (z && v.zone === `z${zone}`) {

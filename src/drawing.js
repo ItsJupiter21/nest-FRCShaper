@@ -119,10 +119,14 @@ function outlinesOf(placed, max) {
 /**
  * The best layout as shapes for a frcshaper drawing (y up, mm), as nest-pack's svg() with `lying` draws it: a page per sheet with its
  * name, edge margin and no-go zones, the parts coloured by part with their ids on them. A sheet taller than wide is drawn lying: a
- * quarter turn clockwise, its bottom edge on the left. `placed`: checkLayout's.
+ * quarter turn clockwise, its bottom edge on the left. `placed`: checkLayout's. `shared`: the cuts two parts share (commonLines' sheets).
  */
-export function drawingOf(data, placed, sheets, maxPoints = MAX_POINTS) {
-  if (isTall(data)) return drawingOf(turnData(data), placedTurned(placed, data), sheets, maxPoints);
+export function drawingOf(data, placed, sheets, { maxPoints = MAX_POINTS, shared = [] } = {}) {
+  if (isTall(data)) {
+    const W = data.settings.sheet.width;
+    const turned = shared.map((s) => ({ ...s, paths: s.paths.map((path) => path.map((p) => ({ x: p.y, y: W - p.x }))) }));
+    return drawingOf(turnData(data), placedTurned(placed, data), sheets, { maxPoints, shared: turned });
+  }
   const { width: W, height: H, margin: M } = data.settings.sheet;
   const count = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
   const shapes = [];
@@ -155,6 +159,10 @@ export function drawingOf(data, placed, sheets, maxPoints = MAX_POINTS) {
     if (size >= 9)
       shapes.push({ kind: "text", x: round((x0 + x1) / 2), y: round((y0 + y1) / 2 + size * (MIDDLE - 0.35)), text: id, size: round(size), page: c.sheet });
   }
+  // (as many as a drawing still takes: it holds 5,000 shapes)
+  const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5000 - shapes.length);
+  for (const { sheet, path } of cuts)
+    shapes.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
   return { shapes, pages: Array.from({ length: count }, () => [-4, -4, W + 8, TITLE + H + 8]), zoom: false };
 }
 const round = (v) => Math.round(v * 100) / 100;

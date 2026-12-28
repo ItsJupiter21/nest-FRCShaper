@@ -121,6 +121,23 @@
       "note": "Small parts in big parts' holes, for new Sheet layouts and ones without their own Parts in holes box."
     },
     {
+      "id": "commonLine",
+      "type": "switch",
+      "label": "Common-line cutting",
+      "default": false,
+      "note": "Straight edges of two parts are lined up so one cut serves both. For new Sheet layouts and ones without their own box."
+    },
+    {
+      "id": "kerf",
+      "type": "number",
+      "label": "Kerf",
+      "unit": "mm",
+      "min": 0,
+      "max": 20,
+      "default": 0.2,
+      "note": "For common-line cutting: how wide the cut is, a router's tool diameter or a laser's kerf. Set it right: parts that share a cut sit this far apart."
+    },
+    {
       "id": "line",
       "type": "switch",
       "label": "Nest on sheets",

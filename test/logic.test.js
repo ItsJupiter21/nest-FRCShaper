@@ -98,10 +98,10 @@ test("Sheet layout features are told by their type", () => {
 
 test("parts in holes: the export's own setting wins; otherwise the setting, as nest-layout 4", () => {
   const v3 = JSON.stringify({ format: "nest-layout 3", settings: { sheet: {}, distance: 1 }, parts: [] });
-  assert.equal(L.withPartsInHoles(v3, false).settings.partsInHoles, false);
+  assert.equal(L.withSettings(v3, { partsInHoles: false }).settings.partsInHoles, false);
   const v4 = JSON.stringify({ format: "nest-layout 4", settings: { sheet: {}, distance: 1, partsInHoles: false }, parts: [] });
-  assert.equal(L.withPartsInHoles(v4, true).settings.partsInHoles, false);
-  assert.equal(L.withPartsInHoles("not json", true), "not json");
+  assert.equal(L.withSettings(v4, { partsInHoles: true }).settings.partsInHoles, false);
+  assert.equal(L.withSettings("not json", { partsInHoles: true }), "not json");
 });
 
 test("the card's texts", () => {
@@ -120,3 +120,16 @@ test("the card's texts", () => {
   assert.equal(L.dxfName("3/16 plates", 1), "3 16 plates - 1 sheet.dxf");
 });
 
+
+test("common-line cutting: the export's own wins; otherwise the setting with its kerf; and what it saves", () => {
+  const v3 = JSON.stringify({ format: "nest-layout 3", settings: { sheet: {}, distance: 1 }, parts: [] });
+  const on = { partsInHoles: true, commonLine: true, kerf: 4 };
+  const got = L.withSettings(v3, on);
+  assert.deepEqual([got.format, got.settings.commonLine, got.settings.kerf], ["nest-layout 4", true, 4]);
+  const off = L.withSettings(v3, { ...on, commonLine: false }).settings;
+  assert.deepEqual([off.commonLine, "kerf" in off], [false, false]);
+  const own = (s) => L.withSettings(JSON.stringify({ format: "nest-layout 4", settings: { distance: 1, partsInHoles: false, ...s }, parts: [] }), on).settings;
+  assert.deepEqual(own({ commonLine: false }), { distance: 1, partsInHoles: false, commonLine: false });
+  assert.deepEqual(own({ commonLine: true, kerf: 0.2 }), { distance: 1, partsInHoles: false, commonLine: true, kerf: 0.2 });
+  assert.match(L.statusLine({ common: { saved: 120, total: 1000 }, sheets: 1, tries: 1, ms: 0, units: "mm" }), /^Shared cuts: 12% less cutting\. 1 try/);
+});

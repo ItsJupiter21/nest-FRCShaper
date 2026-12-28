@@ -72,7 +72,7 @@ test("the 171-plate job: every copy drawn, with far fewer points than the limit;
   assert.equal(polygons(d).length, 342);
   assert.ok(pointsIn(d) <= MAX_POINTS && MAX_POINTS <= LIMITS.points / 2, `${pointsIn(d)} points`);
   assert.ok(d.shapes.length < LIMITS.shapes / 2);
-  const small = drawingOf(data, placed, sheets, 5000);
+  const small = drawingOf(data, placed, sheets, { maxPoints: 5000 });
   assert.ok(pointsIn(small) <= 5000, `${pointsIn(small)} points`);
   assert.equal(polygons(small).length, 342);
 });
