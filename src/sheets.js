@@ -282,3 +282,89 @@ const short = (v) => String(Number(v.toFixed(1)));
 /** "2. Right side strip", "3. Circle, 4 in a row" */
 export const zoneName = (z, i) =>
   `${i + 1}. ${z.kind === "strip" ? `${SIDES[z.side]} side strip` : KINDS[z.kind]}${z.repeat ? `, ${short(z.repeat.count)} in a row` : ""}`;
+
+/** A name of a job or a file as a sheet's. */
+const cutName = (name) => name.trim().slice(0, NAME_MAX).trim();
+
+/** A no-go zone as nest-pack and nest-bench have it (an outline of x, y, bulge) as one of a sheet's, or a text: what is wrong with it. */
+function zoneOf(z, W, H, shift) {
+  const o = z?.outline;
+  if (!Array.isArray(o) || !o.length || o.length % 3 || !o.every((n) => typeof n === "number" && Number.isFinite(n))) return "its shape can't be read";
+  if (z.holes?.length) return "it has holes";
+  if (z.sheet !== undefined) return "it isn't on every sheet";
+  const round = (n) => Math.round(n * 1000) / 1000;
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  if (o.length === 6 && near(Math.abs(o[2]), 1) && near(o[2], o[5]))
+    return { kind: "circle", x: round((o[0] + o[3]) / 2), y: round((o[1] + o[4]) / 2), diameter: round(Math.hypot(o[0] - o[3], o[1] - o[4])) };
+  const xs = [o[0], o[3], o[6], o[9]], ys = [o[1], o[4], o[7], o[10]];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // each side along the sheet, and every corner of the box there
+  const box = o.length === 12 && [2, 5, 8, 11].every((i) => o[i] === 0) &&
+    [0, 1, 2, 3].every((i) => near(xs[i], xs[(i + 1) % 4]) !== near(ys[i], ys[(i + 1) % 4])) && near(xs[0], xs[1]) !== near(xs[1], xs[2]);
+  if (!box) return "it isn't a circle or an upright rectangle";
+  // Over a whole side: a strip. One reaching past the sheet is Sheet layout's own, its edge moved by the margin less the spacing (nest-pack's
+  // featurescript/README.md): moved back.
+  const e = 0.01;
+  const deep = (depth, past) => round(past ? depth - shift : depth);
+  const tall = y0 <= e && y1 >= H - e, wide = x0 <= e && x1 >= W - e;
+  if (tall && !wide && x1 >= W - e) return { kind: "strip", side: "right", depth: deep(W - x0, x1 > W + e) };
+  if (tall && !wide && x0 <= e) return { kind: "strip", side: "left", depth: deep(x1, x0 < -e) };
+  if (wide && !tall && y1 >= H - e) return { kind: "strip", side: "top", depth: deep(H - y0, y1 > H + e) };
+  if (wide && !tall && y0 <= e) return { kind: "strip", side: "bottom", depth: deep(y1, y0 < -e) };
+  return { kind: "rectangle", x: round(x0), y: round(y0), width: round(x1 - x0), height: round(y1 - y0) };
+}
+
+/**
+ * The sheet of a job (nest-bench's file, or a Sheet layout's export): its size, edge margin, spacing, no-go zones, parts in holes and
+ * common-line cutting. Not its parts: those are another Part Studio's every time. { sheet } or { problem }.
+ */
+function sheetOfJob(v, fileName) {
+  const s = v.settings;
+  if (v.units !== "mm" || !isObject(s) || !isObject(s.sheet)) return { problem: "It has no sheet in mm." };
+  const { width, height, margin } = s.sheet;
+  const zones = [];
+  for (const [i, z] of (Array.isArray(s.keepOut) ? s.keepOut : []).entries()) {
+    const zone = zoneOf(z, width, height, (margin ?? 0) - (s.distance ?? 0));
+    // (never without one: a part would land on that clamp)
+    if (typeof zone === "string") return { problem: `Its no-go zone ${i + 1} can't be used here: ${zone}.` };
+    zones.push(zone);
+  }
+  const yes = (key) => (typeof s[key] === "boolean" ? { [key]: s[key] } : {});
+  const kerf = s.commonLine === true && typeof s.kerf === "number" ? { kerf: s.kerf } : {};
+  const name = cutName(nameOf(v.job)) || cutName(fileName.replace(/(\.nestsheet)?\.json$/i, "")) || "A job's sheet";
+  return readSheet({ format: SHEET_FORMAT, name, width, height, zones, ...(margin === undefined ? {} : { margin }), ...(s.distance === undefined ? {} : { spacing: s.distance }), ...yes("partsInHoles"), ...yes("commonLine"), ...kerf });
+}
+
+/** The sheets in a file's text: a saved sheet, a set of them, or a job. { sheets } (each with its `set`, if any), or { problem }. */
+export function sheetsOfFile(text, fileName = "") {
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return { problem: "It isn't valid JSON." };
+  }
+  if (isObject(v) && /^nest-layout [34]$/.test(v.format)) {
+    const { sheet, problem } = sheetOfJob(v, fileName);
+    return problem ? { problem } : { sheets: [sheet] };
+  }
+  if (!isObject(v) || v.format !== SHEET_FORMAT) return { problem: "It isn't a saved sheet or a nest-bench job." };
+  const { sheets, broken } = readSheets([v]);
+  return broken.length ? { problem: `"${broken[0].name}": ${broken[0].problem}` } : { sheets };
+}
+
+/** The stored list with these sheets added, none in the place of another: a taken name gets a number. { items, sheet: the first }, or { problem }. */
+export function addSheets(stored, sheets) {
+  let items = Array.isArray(stored) ? stored : [], first = null;
+  for (const sheet of sheets) {
+    let put;
+    for (let n = 1; n <= MAX_SHEETS + 1; n++) {
+      const end = n > 1 ? ` ${n}` : "";
+      put = putSheet(items, { ...sheet, name: `${sheet.name.slice(0, NAME_MAX - end.length).trim()}${end}` });
+      if (!put.problem?.startsWith("You already have")) break;
+    }
+    if (put.problem) return { problem: put.problem };
+    items = put.items;
+    first ??= put.sheet;
+  }
+  return { items, sheet: first };
+}

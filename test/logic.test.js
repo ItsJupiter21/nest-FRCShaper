@@ -133,3 +133,9 @@ test("common-line cutting: the export's own wins; otherwise the setting with its
   assert.deepEqual(own({ commonLine: true, kerf: 0.2 }), { distance: 1, partsInHoles: false, commonLine: true, kerf: 0.2 });
   assert.match(L.statusLine({ common: { saved: 120, total: 1000 }, sheets: 1, tries: 1, ms: 0, units: "mm" }), /^Shared cuts: 12% less cutting\. 1 try/);
 });
+
+test("no-go zones go to Sheet layout as V35's rows or as JSON", () => {
+  const of = (more) => L.sheetLayoutParams({ every: true, thickness: 5, parts: [], sheet: { w: 1000, h: 600 }, spacingExpr: "5 mm", margin: 5, ...more });
+  assert.deepEqual([of({ zones: [{}] }).zones, of({ noGoZones: "[]" }).noGoZones], [[{}], "[]"]);
+  assert.equal("zones" in of({}) || "noGoZones" in of({}), false);
+});

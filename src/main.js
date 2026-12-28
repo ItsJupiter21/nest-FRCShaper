@@ -30,9 +30,9 @@ const sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a
 export const SHEET_LAYOUT_REF = sheetLayoutRef("d138e20c9f0faae49cf18c91");
 export const SHEET_LAYOUT_OLDER = [sheetLayoutRef("250ce61dd52d8d20a03ae2b0"), sheetLayoutRef("7f27235ec38971792cdf279d")];
 export const SHEET_LAYOUT_NAME = "Sheet layout";
-/** Newest first. `zones`: it has the No-go zones, Parts in holes and Common-line cutting inputs. */
+/** Newest first. `zones`: how it takes no-go zones (logic.js layoutRefs); if it does, it has Parts in holes and Common-line cutting too. */
 const RELEASED = [
-  { ref: SHEET_LAYOUT_REF, zones: true },
+  { ref: SHEET_LAYOUT_REF, zones: "rows" },
   ...SHEET_LAYOUT_OLDER.map((ref) => ({ ref, zones: false })),
 ];
 
@@ -305,7 +305,7 @@ async function insert({ every, thickness, parts, sheet, spacingExpr }) {
     const params = L.sheetLayoutParams({
       every, thickness, parts, sheet, spacingExpr,
       margin: Number(sheet.margin ?? settings.margin ?? 10),
-      ...(zones ? { zones: zoneRows(zones) } : {}),
+      ...(zones ? (has === "text" ? { noGoZones: JSON.stringify(zones) } : { zones: zoneRows(zones) }) : {}),
       ...(has ? { partsInHoles, commonLine, kerf } : {}),
     });
     try {

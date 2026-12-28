@@ -111,7 +111,7 @@ test("the rows' names are the FeatureScript's", { skip: !common.includes("NestZo
 });
 
 test("which Sheet layout: with zones only one that has them, never an older one or the toolbar's", () => {
-  const released = [{ ref: "new", zones: true }, { ref: "old", zones: false }];
+  const released = [{ ref: "new", zones: "text" }, { ref: "old", zones: false }];
   const refs = (o) => layoutRefs({ released, linked: "", byName: "Sheet layout", zones: false, ...o }).map((r) => r.ref);
   assert.deepEqual(refs({}), ["new", "old", "Sheet layout"]);
   assert.deepEqual(refs({ zones: true }), ["new"]);
@@ -255,4 +255,64 @@ test("a sheet's own common-line cutting, with or without its kerf; a kerf withou
   assert.deepEqual(read({ kerf: 4 }).sheet, PC);
   assert.match(read({ commonLine: "yes" }).problem, /common-line cutting/);
   for (const kerf of [-1, 21, "4", null]) assert.match(read({ commonLine: true, kerf }).problem, /kerf/);
+});
+
+const JOB = {
+  job: { name: "From Onshape, 26 Dec 2026, 14:31", type: "CNC router" }, format: "nest-layout 4", units: "mm",
+  settings: {
+    sheet: { width: 1000, height: 600, margin: 5 }, distance: 2, partsInHoles: true, grain: "width",
+    keepOut: [
+      { outline: [800, 600, 0, 800, 0, 0, 1000, 0, 0, 1000, 600, 0] },
+      { outline: [605.808, 23.707, 1, 580.808, 23.707, 1] },
+      { outline: [100, 100, 0, 150, 100, 0, 150, 130, 0, 100, 130, 0] },
+    ],
+  },
+  parts: [{ id: "Top Plate", copies: 1 }],
+};
+const jobWith = (settings) => JSON.stringify({ ...JOB, settings: { ...JOB.settings, ...settings } });
+
+test("a nest-bench job as a sheet: its sheet, settings and zones, not its parts", () => {
+  const { sheets } = S.sheetsOfFile(JSON.stringify(JOB), "job.json");
+  assert.deepEqual(sheets, [{
+    format: "nest-sheet 1", name: "From Onshape, 26 Dec 2026, 14:31", width: 1000, height: 600, margin: 5, spacing: 2, partsInHoles: true,
+    zones: [
+      { kind: "strip", side: "right", depth: 200 },
+      { kind: "circle", x: 593.308, y: 23.707, diameter: 25 },
+      { kind: "rectangle", x: 100, y: 100, width: 50, height: 30 },
+    ],
+  }]);
+  const common = S.sheetsOfFile(jobWith({ commonLine: true, kerf: 4 })).sheets[0];
+  assert.deepEqual([common.commonLine, common.kerf], [true, 4]);
+  assert.equal("kerf" in S.sheetsOfFile(jobWith({ commonLine: null, kerf: 0.1 })).sheets[0], false);
+  assert.equal(S.sheetsOfFile(JSON.stringify({ ...JOB, job: undefined }), "PC clamps.json").sheets[0].name, "PC clamps");
+});
+
+test("a job's zones on every side; Sheet layout's own export gives the strip's real depth back", () => {
+  const box = (x0, y0, x1, y1) => ({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] });
+  const zones = (keepOut) => S.sheetsOfFile(jobWith({ keepOut })).sheets?.[0].zones;
+  assert.deepEqual(zones([box(0, 0, 40, 600), box(0, 0, 1000, 30), box(0, 580, 1000, 600)]).map((z) => [z.side, z.depth]), [["left", 40], ["bottom", 30], ["top", 20]]);
+  // margin 5, distance 2: a 200 mm strip goes out as 203 mm, reaching past the sheet
+  assert.deepEqual(zones([box(797, 0, 1010, 600)]), [{ kind: "strip", side: "right", depth: 200 }]);
+});
+
+test("a job that can't be kept whole isn't kept: never without one of its zones", () => {
+  const said = (text) => S.sheetsOfFile(text).problem;
+  assert.match(said(jobWith({ keepOut: [...JOB.settings.keepOut, { outline: [0, 0, 0, 50, 0, 0, 0, 50, 0] }] })), /no-go zone 4 can't be used here: it isn't a circle or an upright/);
+  assert.match(said(jobWith({ keepOut: [{ outline: [0, 0, 0, 50, 20, 0, 30, 70, 0, -20, 50, 0] }] })), /upright rectangle/);
+  assert.match(said(jobWith({ keepOut: [{ sheet: 0, ...JOB.settings.keepOut[1] }] })), /isn't on every sheet/);
+  assert.match(said(jobWith({ keepOut: [{ ...JOB.settings.keepOut[0], holes: [[1, 1, 1, 2, 1, 1]] }] })), /has holes/);
+  assert.match(said(jobWith({ keepOut: [{ outline: ["a"] }] })), /can't be read/);
+  assert.match(said(jobWith({ sheet: { width: 5, height: 600 } })), /width and height/);
+  assert.match(said("{"), /valid JSON/);
+  assert.match(said("[]"), /isn't a saved sheet or a nest-bench job/);
+});
+
+test("added beside the others: a taken name gets a number, a set stays one", () => {
+  const { sheets } = S.sheetsOfFile(JSON.stringify(JOB));
+  const once = S.addSheets([PC], sheets), twice = S.addSheets(once.items, sheets);
+  assert.deepEqual(twice.items.map((x) => x.name), [PC.name, "From Onshape, 26 Dec 2026, 14:31", "From Onshape, 26 Dec 2026, 14:31 2"]);
+  assert.equal(twice.sheet.name, "From Onshape, 26 Dec 2026, 14:31 2");
+  const { format, ...pc } = PC;
+  const set = S.sheetsOfFile(JSON.stringify({ format, name: "Team", sheets: [pc, { ...pc, name: "B" }] }));
+  assert.deepEqual(S.addSheets([], set.sheets).items.map((x) => [x.name, x.sheets.length]), [["Team", 2]]);
 });

@@ -157,10 +157,11 @@ export function createEditor({ api, kerf, read, write, saved }) {
         return redraw();
       },
     },
-    { id: "files", label: "Download, upload, remove…", onClick: () => api.settings.open() },
+    { id: "open", label: "Upload a sheet or job…", disabled: saving, onClick: (v) => upload(v) },
   ];
+  const titleButtons = [{ id: "files", label: "⚙", title: "Download or remove them in Nest's settings", onClick: () => api.settings.open() }];
 
-  const spec = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), onChange: change, onClose: () => (panel = null) });
+  const spec = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => (panel = null) });
   /** All of it: other fields, or other values in them. */
   const draw = () => panel?.update(spec());
   /** All but the fields: the person may be typing in one. */
@@ -283,6 +284,34 @@ export function createEditor({ api, kerf, read, write, saved }) {
       }
     } catch (e) {
       said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
+    } finally {
+      saving = false;
+    }
+    return draw();
+  }
+
+  /** A file the person picks: a saved sheet, a set, or a nest-bench job, of which only the sheet is kept. Saved at once, beside the others. */
+  async function upload(v) {
+    if (saving) return;
+    take(v);
+    const file = await api.files.pick({ accept: ".json" });
+    if (!file || saving) return;
+    saving = true;
+    try {
+      const read1 = Sheets.sheetsOfFile(file.data, file.name);
+      const put = read1.problem ? read1 : Sheets.addSheets(await read(), read1.sheets);
+      if (put.problem) said = `"${file.name}" wasn't added. ${put.problem}`;
+      else {
+        await write(put.items);
+        putAway();
+        await load();
+        show(Sheets.keyOf(put.sheet));
+        const more = read1.sheets.length - 1;
+        said = `Added "${put.sheet.name}"${more ? ` and ${more} more` : ""}.`;
+        await saved();
+      }
+    } catch (e) {
+      said = `Couldn't add it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
     } finally {
       saving = false;
     }

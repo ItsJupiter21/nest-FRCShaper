@@ -380,3 +380,23 @@ test("common-line cutting all the way, beside a blocked side: shared cuts drawn,
   assert.equal(layout.settings.check, data.settings.check);
   assert.match(toDxf(parsed, layout), /COMMON/);
 });
+
+test("Upload a sheet or job…: a nest-bench job's sheet is saved at once and shown; a bad file is said and nothing changes", async () => {
+  const world = await editor();
+  const job = { job: { name: "PC job" }, format: "nest-layout 4", units: "mm", parts: [{ id: "A" }],
+    settings: { sheet: { width: 1000, height: 600, margin: 5 }, distance: 2, keepOut: [{ outline: [800, 600, 0, 800, 0, 0, 1000, 0, 0, 1000, 600, 0] }] } };
+  world.nextPick = { file: { name: "job.json", data: JSON.stringify(job) } };
+  await world.press("panel", "open");
+  assert.match(world.panel.raw.body, /Added "PC job"/);
+  assert.equal(field(world, "name").value, "PC job");
+  assert.deepEqual(world.storage.sheets, [{ ...PC, name: "PC job", margin: 5, spacing: 2 }]);
+  await world.select(["hf1"]);
+  assert.equal((await pill(world)).options[0].id, "saved:PC job");
+  world.nextPick = { file: { name: "x.json", data: "{}" } };
+  await world.press("panel", "open");
+  assert.match(world.panel.raw.body, /"x\.json" wasn't added\. It isn't a saved sheet or a nest-bench job/);
+  assert.equal(world.storage.sheets.length, 1);
+  world.nextPick = null; // closed
+  await world.press("panel", "open");
+  assert.equal(world.storage.sheets.length, 1);
+});

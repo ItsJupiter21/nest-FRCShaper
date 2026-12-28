@@ -12977,7 +12977,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     return [...SHEETS, ...ok ? [{ id: "own", w, h }] : []];
   }
   function layoutRefs({ released, linked, byName, zones }) {
-    if (linked) return [{ ref: linked, zones: !!zones }];
+    if (linked) return [{ ref: linked, zones: zones ? "rows" : false }];
     const own2 = released.filter((r) => r.zones || !zones);
     return zones ? own2 : [...own2, { ref: byName, zones: false }];
   }
@@ -13045,7 +13045,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
     return pills;
   }
-  function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles, commonLine, kerf }) {
+  function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, noGoZones, partsInHoles, commonLine, kerf }) {
     const params = {
       pick: every ? "THICKNESS" : "PICK",
       width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
@@ -13057,6 +13057,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (every) params.thickness = lengthExpr(thickness);
     else params.items = parts.map((part) => ({ part, copies: 1 }));
     if (zones?.length) params.zones = zones;
+    if (noGoZones) params.noGoZones = noGoZones;
     if (partsInHoles !== void 0) params.partsInHoles = partsInHoles;
     if (commonLine !== void 0) params.commonLine = commonLine;
     if (commonLine) params.kerf = lengthExpr(kerf);
@@ -13538,6 +13539,76 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   }
   var short = (v) => String(Number(v.toFixed(1)));
   var zoneName = (z, i) => `${i + 1}. ${z.kind === "strip" ? `${SIDES[z.side]} side strip` : KINDS[z.kind]}${z.repeat ? `, ${short(z.repeat.count)} in a row` : ""}`;
+  var cutName = (name) => name.trim().slice(0, NAME_MAX).trim();
+  function zoneOf(z, W2, H, shift) {
+    const o = z?.outline;
+    if (!Array.isArray(o) || !o.length || o.length % 3 || !o.every((n) => typeof n === "number" && Number.isFinite(n))) return "its shape can't be read";
+    if (z.holes?.length) return "it has holes";
+    if (z.sheet !== void 0) return "it isn't on every sheet";
+    const round2 = (n) => Math.round(n * 1e3) / 1e3;
+    const near = (a, b) => Math.abs(a - b) < 0.01;
+    if (o.length === 6 && near(Math.abs(o[2]), 1) && near(o[2], o[5]))
+      return { kind: "circle", x: round2((o[0] + o[3]) / 2), y: round2((o[1] + o[4]) / 2), diameter: round2(Math.hypot(o[0] - o[3], o[1] - o[4])) };
+    const xs = [o[0], o[3], o[6], o[9]], ys = [o[1], o[4], o[7], o[10]];
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const box2 = o.length === 12 && [2, 5, 8, 11].every((i) => o[i] === 0) && [0, 1, 2, 3].every((i) => near(xs[i], xs[(i + 1) % 4]) !== near(ys[i], ys[(i + 1) % 4])) && near(xs[0], xs[1]) !== near(xs[1],
+    xs[2]);
+    if (!box2) return "it isn't a circle or an upright rectangle";
+    const e = 0.01;
+    const deep = (depth, past) => round2(past ? depth - shift : depth);
+    const tall = y0 <= e && y1 >= H - e, wide = x0 <= e && x1 >= W2 - e;
+    if (tall && !wide && x1 >= W2 - e) return { kind: "strip", side: "right", depth: deep(W2 - x0, x1 > W2 + e) };
+    if (tall && !wide && x0 <= e) return { kind: "strip", side: "left", depth: deep(x1, x0 < -e) };
+    if (wide && !tall && y1 >= H - e) return { kind: "strip", side: "top", depth: deep(H - y0, y1 > H + e) };
+    if (wide && !tall && y0 <= e) return { kind: "strip", side: "bottom", depth: deep(y1, y0 < -e) };
+    return { kind: "rectangle", x: round2(x0), y: round2(y0), width: round2(x1 - x0), height: round2(y1 - y0) };
+  }
+  function sheetOfJob(v, fileName) {
+    const s = v.settings;
+    if (v.units !== "mm" || !isObject(s) || !isObject(s.sheet)) return { problem: "It has no sheet in mm." };
+    const { width, height, margin } = s.sheet;
+    const zones = [];
+    for (const [i, z] of (Array.isArray(s.keepOut) ? s.keepOut : []).entries()) {
+      const zone = zoneOf(z, width, height, (margin ?? 0) - (s.distance ?? 0));
+      if (typeof zone === "string") return { problem: `Its no-go zone ${i + 1} can't be used here: ${zone}.` };
+      zones.push(zone);
+    }
+    const yes = (key) => typeof s[key] === "boolean" ? { [key]: s[key] } : {};
+    const kerf = s.commonLine === true && typeof s.kerf === "number" ? { kerf: s.kerf } : {};
+    const name = cutName(nameOf(v.job)) || cutName(fileName.replace(/(\.nestsheet)?\.json$/i, "")) || "A job's sheet";
+    return readSheet({ format: SHEET_FORMAT, name, width, height, zones, ...margin === void 0 ? {} : { margin }, ...s.distance === void 0 ? {} : { spacing: s.distance }, ...yes("partsInHoles"), ...yes(
+    "commonLine"), ...kerf });
+  }
+  function sheetsOfFile(text, fileName = "") {
+    let v;
+    try {
+      v = JSON.parse(text);
+    } catch {
+      return { problem: "It isn't valid JSON." };
+    }
+    if (isObject(v) && /^nest-layout [34]$/.test(v.format)) {
+      const { sheet, problem } = sheetOfJob(v, fileName);
+      return problem ? { problem } : { sheets: [sheet] };
+    }
+    if (!isObject(v) || v.format !== SHEET_FORMAT) return { problem: "It isn't a saved sheet or a nest-bench job." };
+    const { sheets, broken } = readSheets([v]);
+    return broken.length ? { problem: `"${broken[0].name}": ${broken[0].problem}` } : { sheets };
+  }
+  function addSheets(stored, sheets) {
+    let items = Array.isArray(stored) ? stored : [], first = null;
+    for (const sheet of sheets) {
+      let put;
+      for (let n = 1; n <= MAX_SHEETS + 1; n++) {
+        const end = n > 1 ? ` ${n}` : "";
+        put = putSheet(items, { ...sheet, name: `${sheet.name.slice(0, NAME_MAX - end.length).trim()}${end}` });
+        if (!put.problem?.startsWith("You already have")) break;
+      }
+      if (put.problem) return { problem: put.problem };
+      items = put.items;
+      first ??= put.sheet;
+    }
+    return { items, sheet: first };
+  }
 
   // src/editor.js
   var NEW = "new";
@@ -13683,9 +13754,10 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
           return redraw();
         }
       },
-      { id: "files", label: "Download, upload, remove\u2026", onClick: () => api.settings.open() }
+      { id: "open", label: "Upload a sheet or job\u2026", disabled: saving, onClick: (v) => upload(v) }
     ];
-    const spec2 = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), onChange: change, onClose: () => panel = null });
+    const titleButtons = [{ id: "files", label: "\u2699", title: "Download or remove them in Nest's settings", onClick: () => api.settings.open() }];
+    const spec2 = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = null });
     const draw = () => panel?.update(spec2());
     const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
     function take(v) {
@@ -13794,6 +13866,32 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         }
       } catch (e) {
         said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
+      } finally {
+        saving = false;
+      }
+      return draw();
+    }
+    async function upload(v) {
+      if (saving) return;
+      take(v);
+      const file = await api.files.pick({ accept: ".json" });
+      if (!file || saving) return;
+      saving = true;
+      try {
+        const read1 = sheetsOfFile(file.data, file.name);
+        const put = read1.problem ? read1 : addSheets(await read(), read1.sheets);
+        if (put.problem) said = `"${file.name}" wasn't added. ${put.problem}`;
+        else {
+          await write(put.items);
+          putAway();
+          await load();
+          show2(keyOf(put.sheet));
+          const more = read1.sheets.length - 1;
+          said = `Added "${put.sheet.name}"${more ? ` and ${more} more` : ""}.`;
+          await saved();
+        }
+      } catch (e) {
+        said = `Couldn't add it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
       } finally {
         saving = false;
       }
@@ -28430,7 +28528,7 @@ ENDTAB"];
   var SHEET_LAYOUT_OLDER = [sheetLayoutRef("250ce61dd52d8d20a03ae2b0"), sheetLayoutRef("7f27235ec38971792cdf279d")];
   var SHEET_LAYOUT_NAME = "Sheet layout";
   var RELEASED = [
-    { ref: SHEET_LAYOUT_REF, zones: true },
+    { ref: SHEET_LAYOUT_REF, zones: "rows" },
     ...SHEET_LAYOUT_OLDER.map((ref) => ({ ref, zones: false }))
   ];
   var INSERT_WAIT = 3e4;
@@ -28662,7 +28760,7 @@ t than this Nest has. Change it in the settings instead."
         sheet,
         spacingExpr,
         margin: Number(sheet.margin ?? settings.margin ?? 10),
-        ...zones ? { zones: zoneRows(zones) } : {},
+        ...zones ? has === "text" ? { noGoZones: JSON.stringify(zones) } : { zones: zoneRows(zones) } : {},
         ...has ? { partsInHoles, commonLine, kerf } : {}
       });
       try {

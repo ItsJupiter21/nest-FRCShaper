@@ -72,7 +72,7 @@
       "id": "sheets",
       "type": "saved",
       "label": "Your sheets",
-      "note": "Each with its own size and no-go zones and, if you like, its own edge margin, spacing, parts in holes, common-line cutting and kerf. Make or change one with ▭ at the top of the Nest window.",
+      "note": "Each with its own size and no-go zones and, if you like, its own edge margin, spacing, parts in holes, common-line cutting and kerf. Make or change one, or take it from a nest-bench job, with ▭ at the top of the Nest window.",
       "file": "nestsheet.json",
       "format": "nest-sheet 1",
       "max": 20

@@ -100,12 +100,12 @@ export function sheetsOnOffer(own) {
 }
 
 /**
- * The references to try for Sheet layout. `released`: Nest's own, newest first, each { ref, zones: whether it has no-go zones and
- * parts in holes }. `linked`: the person's own copy (Settings), used alone. `byName`: the toolbar's, whichever version that is. With
+ * The references to try for Sheet layout. `released`: Nest's own, newest first, each { ref, zones: false for one from before no-go
+ * zones and parts in holes, "rows" for V35's list, "text" for JSON }. `linked`: the person's own copy (Settings), used alone. `byName`: the toolbar's, whichever version that is. With
  * `zones` wanted, only those that have them: another would lay parts on them.
  */
 export function layoutRefs({ released, linked, byName, zones }) {
-  if (linked) return [{ ref: linked, zones: !!zones }];
+  if (linked) return [{ ref: linked, zones: zones ? "rows" : false }];
   const own = released.filter((r) => r.zones || !zones);
   return zones ? own : [...own, { ref: byName, zones: false }];
 }
@@ -197,10 +197,10 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault, saved
 
 /**
  * Sheet layout's parameters for an insert (by Onshape's own ids, as sheetLayout.fs names them).
- * `every`: every part of this thickness (one pick, or "All … thick"); else the picked parts. `zones` (rows), `partsInHoles`
+ * `every`: every part of this thickness (one pick, or "All … thick"); else the picked parts. `zones` (rows) or `noGoZones` (JSON), `partsInHoles`
  * and `commonLine` (with its `kerf`, mm) only when given: versions of Sheet layout before them refuse them.
  */
-export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, partsInHoles, commonLine, kerf }) {
+export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, noGoZones, partsInHoles, commonLine, kerf }) {
   const params = {
     pick: every ? "THICKNESS" : "PICK",
     width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
@@ -212,6 +212,7 @@ export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr,
   if (every) params.thickness = lengthExpr(thickness);
   else params.items = parts.map((part) => ({ part, copies: 1 }));
   if (zones?.length) params.zones = zones;
+  if (noGoZones) params.noGoZones = noGoZones;
   if (partsInHoles !== undefined) params.partsInHoles = partsInHoles;
   if (commonLine !== undefined) params.commonLine = commonLine;
   if (commonLine) params.kerf = lengthExpr(kerf);
