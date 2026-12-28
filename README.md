@@ -15,7 +15,7 @@ Lay out plates on as few sheets as possible, right in your Part Studio.
 - The window shows the layout as it gets better, fitting small parts inside big parts' holes, and how much of the last sheet is free. It stops after a minute with nothing better, or when you press Stop; Lay out again starts over.
 - Press Enter (or Apply) to move the parts onto their sheets in your Part Studio. Esc closes the window.
 - Common-line cutting: straight edges of two parts are lined up, so one cut does both. It is off by default: turn it on in Nest's settings or for a saved sheet. Set the kerf (the cut's width) to your router bit's diameter or the width of your laser's cut.
-- Clamps, screws, fixtures or a side you can't cut on: make a saved sheet with no-go zones (▭ at the top of the Nest window). You can then pick it by its name, and download it in Nest's settings to share it. Give several sheets the same Set name to have them in one file. A nest-bench job's file works too: its sheet, margin and zones are kept, not its parts.
+- Clamps, screws, fixtures or a side you can't cut on: make a saved sheet with no-go zones (▭ at the top of the Nest window), typed in or from a DXF or SVG (its closed shapes; a shape on a layer named "sheet" sets the corner, else the drawing's own origin does). You can then pick it by its name, and download it in Nest's settings to share it. Give several sheets the same Set name to have them in one file. A nest-bench job's file works too: its sheet, margin and zones are kept, not its parts.
 - Download DXF saves every sheet to cut from, for a laser or CAM.
 
 ## Tips

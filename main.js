@@ -114,9 +114,9 @@
   }
   function trueArea(pieces2) {
     let a = 0, last = null;
-    const add = (pt) => {
-      if (last) a += (last.x * pt.y - pt.x * last.y) / 2;
-      last = pt;
+    const add = (pt2) => {
+      if (last) a += (last.x * pt2.y - pt2.x * last.y) / 2;
+      last = pt2;
     };
     for (const piece of pieces2) {
       add(piece.p);
@@ -147,9 +147,9 @@
     if (edge.weights) r.weights = edge.weights.slice().reverse();
     return r;
   }
-  function lineDist(pt, a, b) {
+  function lineDist(pt2, a, b) {
     const d = sub(b, a), l = Math.hypot(d.x, d.y);
-    return l > 0 ? Math.abs(cross(d, sub(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
+    return l > 0 ? Math.abs(cross(d, sub(pt2, a))) / l : Math.hypot(pt2.x - a.x, pt2.y - a.y);
   }
   function direction(curve, u, k, s) {
     const t = unit(curve.tangent(u, k));
@@ -216,7 +216,7 @@
       const pts = [];
       flattenCurve(piece.curve, tol, pts);
       out.push({ x: piece.p.x, y: piece.p.y, b: 0 });
-      for (const pt of pts) out.push({ x: pt.x, y: pt.y, b: 0 });
+      for (const pt2 of pts) out.push({ x: pt2.x, y: pt2.y, b: 0 });
     }
     return out;
   }
@@ -3511,7 +3511,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
     return out;
   }
   function region(data, sheet, by, box2) {
-    let all = [];
+    let all2 = [];
     for (const z of zonesOn(data, sheet)) {
       const loops = partLoops(z, "coarse");
       const own2 = clip(ClipType.ctUnion, [loops.outline, ...loops.holes].map(toC));
@@ -3521,9 +3521,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         o.AddPaths(own2, JoinType.jtMiter, EndType.etClosedPolygon);
         o.Execute(grown, by * S);
       }
-      all = all.concat(by > 0 ? grown : own2);
+      all2 = all2.concat(by > 0 ? grown : own2);
     }
-    return all.length ? clip(ClipType.ctIntersection, clip(ClipType.ctUnion, all), [rect(...box2)]) : [];
+    return all2.length ? clip(ClipType.ctIntersection, clip(ClipType.ctUnion, all2), [rect(...box2)]) : [];
   }
   function zoneLoops(data, sheet) {
     if (!data.settings.keepOut?.length) return [];
@@ -3921,24 +3921,24 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             }
           },
           // returns the rectangular bounding box of the given polygon
-          getPolygonBounds: function(polygon) {
-            if (!polygon || polygon.length < 3) {
+          getPolygonBounds: function(polygon2) {
+            if (!polygon2 || polygon2.length < 3) {
               return null;
             }
-            var xmin = polygon[0].x;
-            var xmax = polygon[0].x;
-            var ymin = polygon[0].y;
-            var ymax = polygon[0].y;
-            for (var i = 1; i < polygon.length; i++) {
-              if (polygon[i].x > xmax) {
-                xmax = polygon[i].x;
-              } else if (polygon[i].x < xmin) {
-                xmin = polygon[i].x;
+            var xmin = polygon2[0].x;
+            var xmax = polygon2[0].x;
+            var ymin = polygon2[0].y;
+            var ymax = polygon2[0].y;
+            for (var i = 1; i < polygon2.length; i++) {
+              if (polygon2[i].x > xmax) {
+                xmax = polygon2[i].x;
+              } else if (polygon2[i].x < xmin) {
+                xmin = polygon2[i].x;
               }
-              if (polygon[i].y > ymax) {
-                ymax = polygon[i].y;
-              } else if (polygon[i].y < ymin) {
-                ymin = polygon[i].y;
+              if (polygon2[i].y > ymax) {
+                ymax = polygon2[i].y;
+              } else if (polygon2[i].y < ymin) {
+                ymin = polygon2[i].y;
               }
             }
             return {
@@ -3949,18 +3949,18 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             };
           },
           // return true if point is in the polygon, false if outside, and null if exactly on a point or edge
-          pointInPolygon: function(point, polygon) {
-            if (!polygon || polygon.length < 3) {
+          pointInPolygon: function(point, polygon2) {
+            if (!polygon2 || polygon2.length < 3) {
               return null;
             }
-            var inside2 = false;
-            var offsetx = polygon.offsetx || 0;
-            var offsety = polygon.offsety || 0;
-            for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-              var xi = polygon[i].x + offsetx;
-              var yi = polygon[i].y + offsety;
-              var xj = polygon[j].x + offsetx;
-              var yj = polygon[j].y + offsety;
+            var inside3 = false;
+            var offsetx = polygon2.offsetx || 0;
+            var offsety = polygon2.offsety || 0;
+            for (var i = 0, j = polygon2.length - 1; i < polygon2.length; j = i++) {
+              var xi = polygon2[i].x + offsetx;
+              var yi = polygon2[i].y + offsety;
+              var xj = polygon2[j].x + offsetx;
+              var yj = polygon2[j].y + offsety;
               if (_almostEqual(xi, point.x) && _almostEqual(yi, point.y)) {
                 return null;
               }
@@ -3971,17 +3971,17 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                 continue;
               }
               var intersect = yi > point.y != yj > point.y && point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi;
-              if (intersect) inside2 = !inside2;
+              if (intersect) inside3 = !inside3;
             }
-            return inside2;
+            return inside3;
           },
           // returns the area of the polygon, assuming no self-intersections
           // a negative area indicates counter-clockwise winding direction
-          polygonArea: function(polygon) {
+          polygonArea: function(polygon2) {
             var area2 = 0;
             var i, j;
-            for (i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-              area2 += (polygon[j].x + polygon[i].x) * (polygon[j].y - polygon[i].y);
+            for (i = 0, j = polygon2.length - 1; i < polygon2.length; j = i++) {
+              area2 += (polygon2[j].x + polygon2[i].x) * (polygon2[j].y - polygon2[i].y);
             }
             return 0.5 * area2;
           },
@@ -4068,8 +4068,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           // returns a continuous polyline representing the normal-most edge of the given polygon
           // eg. a normal vector of [-1, 0] will return the left-most edge of the polygon
           // this is essentially algo 8 in [1], generalized for any vector direction
-          polygonEdge: function(polygon, normal) {
-            if (!polygon || polygon.length < 3) {
+          polygonEdge: function(polygon2, normal) {
+            if (!polygon2 || polygon2.length < 3) {
               return null;
             }
             normal = _normalizeVector(normal);
@@ -4080,8 +4080,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var min = null;
             var max = null;
             var dotproduct = [];
-            for (var i = 0; i < polygon.length; i++) {
-              var dot = polygon[i].x * direction2.x + polygon[i].y * direction2.y;
+            for (var i = 0; i < polygon2.length; i++) {
+              var dot = polygon2[i].x * direction2.x + polygon2[i].y * direction2.y;
               dotproduct.push(dot);
               if (min === null || dot < min) {
                 min = dot;
@@ -4094,15 +4094,15 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var indexmax = 0;
             var normalmin = null;
             var normalmax = null;
-            for (i = 0; i < polygon.length; i++) {
+            for (i = 0; i < polygon2.length; i++) {
               if (_almostEqual(dotproduct[i], min)) {
-                var dot = polygon[i].x * normal.x + polygon[i].y * normal.y;
+                var dot = polygon2[i].x * normal.x + polygon2[i].y * normal.y;
                 if (normalmin === null || dot > normalmin) {
                   normalmin = dot;
                   indexmin = i;
                 }
               } else if (_almostEqual(dotproduct[i], max)) {
-                var dot = polygon[i].x * normal.x + polygon[i].y * normal.y;
+                var dot = polygon2[i].x * normal.x + polygon2[i].y * normal.y;
                 if (normalmax === null || dot > normalmax) {
                   normalmax = dot;
                   indexmax = i;
@@ -4112,14 +4112,14 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var indexleft = indexmin - 1;
             var indexright = indexmin + 1;
             if (indexleft < 0) {
-              indexleft = polygon.length - 1;
+              indexleft = polygon2.length - 1;
             }
-            if (indexright >= polygon.length) {
+            if (indexright >= polygon2.length) {
               indexright = 0;
             }
-            var minvertex = polygon[indexmin];
-            var left = polygon[indexleft];
-            var right = polygon[indexright];
+            var minvertex = polygon2[indexmin];
+            var left = polygon2[indexleft];
+            var right = polygon2[indexright];
             var leftvector = {
               x: left.x - minvertex.x,
               y: left.y - minvertex.y
@@ -4157,13 +4157,13 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var edge = [];
             var count2 = 0;
             i = indexmin;
-            while (count2 < polygon.length) {
-              if (i >= polygon.length) {
+            while (count2 < polygon2.length) {
+              if (i >= polygon2.length) {
                 i = 0;
               } else if (i < 0) {
-                i = polygon.length - 1;
+                i = polygon2.length - 1;
               }
-              edge.push(polygon[i]);
+              edge.push(polygon2[i]);
               if (i == indexmax) {
                 break;
               }
@@ -4281,15 +4281,15 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             if (ABmax < EFmin || ABmin > EFmax) {
               return null;
             }
-            var overlap;
+            var overlap2;
             if (ABmax > EFmax && ABmin < EFmin || EFmax > ABmax && EFmin < ABmin) {
-              overlap = 1;
+              overlap2 = 1;
             } else {
               var minMax = Math.min(ABmax, EFmax);
               var maxMin = Math.max(ABmin, EFmin);
               var maxMax = Math.max(ABmax, EFmax);
               var minMin = Math.min(ABmin, EFmin);
-              overlap = (minMax - maxMin) / (maxMax - minMin);
+              overlap2 = (minMax - maxMin) / (maxMax - minMin);
             }
             var crossABE = (E.y - A.y) * (B.x - A.x) - (E.x - A.x) * (B.y - A.y);
             var crossABF = (F.y - A.y) * (B.x - A.x) - (F.x - A.x) * (B.y - A.y);
@@ -4322,7 +4322,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(A, E, F, reverse);
               if (d !== null && _almostEqual(d, 0)) {
                 var dB = this.pointDistance(B, E, F, reverse, true);
-                if (dB < 0 || _almostEqual(dB * overlap, 0)) {
+                if (dB < 0 || _almostEqual(dB * overlap2, 0)) {
                   d = null;
                 }
               }
@@ -4338,7 +4338,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(B, E, F, reverse);
               if (d !== null && _almostEqual(d, 0)) {
                 var dA = this.pointDistance(A, E, F, reverse, true);
-                if (dA < 0 || _almostEqual(dA * overlap, 0)) {
+                if (dA < 0 || _almostEqual(dA * overlap2, 0)) {
                   d = null;
                 }
               }
@@ -4350,7 +4350,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(E, A, B, direction2);
               if (d !== null && _almostEqual(d, 0)) {
                 var dF = this.pointDistance(F, A, B, direction2, true);
-                if (dF < 0 || _almostEqual(dF * overlap, 0)) {
+                if (dF < 0 || _almostEqual(dF * overlap2, 0)) {
                   d = null;
                 }
               }
@@ -4362,7 +4362,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(F, A, B, direction2);
               if (d !== null && _almostEqual(d, 0)) {
                 var dE = this.pointDistance(E, A, B, direction2, true);
-                if (dE < 0 || _almostEqual(dE * overlap, 0)) {
+                if (dE < 0 || _almostEqual(dE * overlap2, 0)) {
                   d = null;
                 }
               }
@@ -4464,7 +4464,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           },
           // searches for an arrangement of A and B such that they do not overlap
           // if an NFP is given, only search for startpoints that have not already been traversed in the given NFP
-          searchStartPoint: function(A, B, inside2, NFP) {
+          searchStartPoint: function(A, B, inside3, NFP) {
             A = A.slice(0);
             B = B.slice(0);
             if (A[0] != A[A.length - 1]) {
@@ -4491,7 +4491,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     return null;
                   }
                   var startPoint = { x: B.offsetx, y: B.offsety };
-                  if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                  if ((Binside && inside3 || !Binside && !inside3) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                     return startPoint;
                   }
                   var vx = A[i + 1].x - A[i].x;
@@ -4527,7 +4527,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     }
                   }
                   startPoint = { x: B.offsetx, y: B.offsety };
-                  if ((Binside && inside2 || !Binside && !inside2) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
+                  if ((Binside && inside3 || !Binside && !inside3) && !this.intersect(A, B) && !inNfp(startPoint, NFP)) {
                     return startPoint;
                   }
                 }
@@ -4615,7 +4615,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           // given a static polygon A and a movable polygon B, compute a no fit polygon by orbiting B about A
           // if the inside flag is set, B is orbited inside of A rather than outside
           // if the searchEdges flag is set, all edges of A are explored for NFPs - multiple 
-          noFitPolygon: function(A, B, inside2, searchEdges) {
+          noFitPolygon: function(A, B, inside3, searchEdges) {
             if (!A || A.length < 3 || !B || B.length < 3) {
               return null;
             }
@@ -4640,7 +4640,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                 maxBindex = i;
               }
             }
-            if (!inside2) {
+            if (!inside3) {
               var startpoint = {
                 x: A[minAindex].x - B[maxBindex].x,
                 y: A[minAindex].y - B[maxBindex].y
@@ -4752,7 +4752,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     });
                   }
                 }
-                var translate = null;
+                var translate2 = null;
                 var maxd = 0;
                 for (i = 0; i < vectors.length; i++) {
                   if (vectors[i].x == 0 && vectors[i].y == 0) {
@@ -4775,24 +4775,24 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                   }
                   if (d !== null && d > maxd) {
                     maxd = d;
-                    translate = vectors[i];
+                    translate2 = vectors[i];
                   }
                 }
-                if (translate === null || _almostEqual(maxd, 0)) {
+                if (translate2 === null || _almostEqual(maxd, 0)) {
                   NFP = null;
                   break;
                 }
-                translate.start.marked = true;
-                translate.end.marked = true;
-                prevvector = translate;
-                var vlength2 = translate.x * translate.x + translate.y * translate.y;
+                translate2.start.marked = true;
+                translate2.end.marked = true;
+                prevvector = translate2;
+                var vlength2 = translate2.x * translate2.x + translate2.y * translate2.y;
                 if (maxd * maxd < vlength2 && !_almostEqual(maxd * maxd, vlength2)) {
-                  var scale = Math.sqrt(maxd * maxd / vlength2);
-                  translate.x *= scale;
-                  translate.y *= scale;
+                  var scale2 = Math.sqrt(maxd * maxd / vlength2);
+                  translate2.x *= scale2;
+                  translate2.y *= scale2;
                 }
-                referencex += translate.x;
-                referencey += translate.y;
+                referencex += translate2.x;
+                referencey += translate2.y;
                 if (_almostEqual(referencex, startx) && _almostEqual(referencey, starty)) {
                   break;
                 }
@@ -4811,8 +4811,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                   x: referencex,
                   y: referencey
                 });
-                B.offsetx += translate.x;
-                B.offsety += translate.y;
+                B.offsetx += translate2.x;
+                B.offsety += translate2.y;
                 counter++;
               }
               if (NFP && NFP.length > 0) {
@@ -4821,7 +4821,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               if (!searchEdges) {
                 break;
               }
-              startpoint = this.searchStartPoint(A, B, inside2, NFPlist);
+              startpoint = this.searchStartPoint(A, B, inside3, NFPlist);
             }
             return NFPlist;
           },
@@ -4950,12 +4950,12 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             }
             return C;
           },
-          rotatePolygon: function(polygon, angle) {
+          rotatePolygon: function(polygon2, angle) {
             var rotated = [];
             angle = angle * Math.PI / 180;
-            for (var i = 0; i < polygon.length; i++) {
-              var x = polygon[i].x;
-              var y = polygon[i].y;
+            for (var i = 0; i < polygon2.length; i++) {
+              var x = polygon2[i].x;
+              var y = polygon2[i].y;
               var x1 = x * Math.cos(angle) - y * Math.sin(angle);
               var y1 = x * Math.sin(angle) + y * Math.cos(angle);
               rotated.push({ x: x1, y: y1 });
@@ -4974,40 +4974,40 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
   });
 
   // node_modules/nest-pack/src/vendor/placementworker.js
-  function toClipperCoordinates(polygon) {
+  function toClipperCoordinates(polygon2) {
     var clone = [];
-    for (var i = 0; i < polygon.length; i++) {
+    for (var i = 0; i < polygon2.length; i++) {
       clone.push({
-        X: polygon[i].x,
-        Y: polygon[i].y
+        X: polygon2[i].x,
+        Y: polygon2[i].y
       });
     }
     return clone;
   }
-  function toNestCoordinates(polygon, scale) {
+  function toNestCoordinates(polygon2, scale2) {
     var clone = [];
-    for (var i = 0; i < polygon.length; i++) {
+    for (var i = 0; i < polygon2.length; i++) {
       clone.push({
-        x: polygon[i].X / scale,
-        y: polygon[i].Y / scale
+        x: polygon2[i].X / scale2,
+        y: polygon2[i].Y / scale2
       });
     }
     return clone;
   }
-  function rotatePolygon(polygon, degrees) {
+  function rotatePolygon(polygon2, degrees) {
     var rotated = [];
     var angle = degrees * Math.PI / 180;
-    for (var i = 0; i < polygon.length; i++) {
-      var x = polygon[i].x;
-      var y = polygon[i].y;
+    for (var i = 0; i < polygon2.length; i++) {
+      var x = polygon2[i].x;
+      var y = polygon2[i].y;
       var x1 = x * Math.cos(angle) - y * Math.sin(angle);
       var y1 = x * Math.sin(angle) + y * Math.cos(angle);
       rotated.push({ x: x1, y: y1 });
     }
-    if (polygon.children && polygon.children.length > 0) {
+    if (polygon2.children && polygon2.children.length > 0) {
       rotated.children = [];
-      for (var j = 0; j < polygon.children.length; j++) {
-        rotated.children.push(rotatePolygon(polygon.children[j], degrees));
+      for (var j = 0; j < polygon2.children.length; j++) {
+        rotated.children.push(rotatePolygon(polygon2.children[j], degrees));
       }
     }
     return rotated;
@@ -13018,8 +13018,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   function savedLabel(sheet, units2) {
     const size = sheetLabel({ w: sheet.w, h: sheet.h }, units2);
     const n = sheet.zones?.length ?? 0;
-    const all = [`${sheet.label} \xB7 ${size}${n ? `, ${n} no-go zone${n > 1 ? "s" : ""}` : ""}`, `${sheet.label} \xB7 ${size}`, sheet.label];
-    return all.find((s) => s.length <= 60) ?? sheet.label;
+    const all2 = [`${sheet.label} \xB7 ${size}${n ? `, ${n} no-go zone${n > 1 ? "s" : ""}` : ""}`, `${sheet.label} \xB7 ${size}`, sheet.label];
+    return all2.find((s) => s.length <= 60) ?? sheet.label;
   }
   function linePills({ picks, thickness, units: units2, sheets, sheetDefault, saved = [] }) {
     const pills = [];
@@ -13328,6 +13328,1413 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     };
   }
 
+  // src/drawing/geom.ts
+  var IDENTITY = [1, 0, 0, 1, 0, 0];
+  var dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  function apply(m, p) {
+    return { x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] };
+  }
+  function multiply(m, n) {
+    return [
+      m[0] * n[0] + m[2] * n[1],
+      m[1] * n[0] + m[3] * n[1],
+      m[0] * n[2] + m[2] * n[3],
+      m[1] * n[2] + m[3] * n[3],
+      m[0] * n[4] + m[2] * n[5] + m[4],
+      m[1] * n[4] + m[3] * n[5] + m[5]
+    ];
+  }
+  var translate = (x, y) => [1, 0, 0, 1, x, y];
+  var scale = (sx, sy = sx) => [sx, 0, 0, sy, 0, 0];
+  function rotate(degrees) {
+    const r = degrees * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    return [c, s, -s, c, 0, 0];
+  }
+  var det = (m) => m[0] * m[3] - m[1] * m[2];
+  function isSimilar(m) {
+    const s = Math.abs(det(m));
+    if (!(s > 0)) return false;
+    const eps = 1e-9 * s;
+    return Math.abs(m[0] * m[0] + m[1] * m[1] - (m[2] * m[2] + m[3] * m[3])) <= eps && Math.abs(m[0] * m[2] + m[1] * m[3]) <= eps;
+  }
+  function arcCentre(p, q, b) {
+    const k = (1 - b * b) / (4 * b);
+    const c = { x: (p.x + q.x) / 2 - (q.y - p.y) * k, y: (p.y + q.y) / 2 + (q.x - p.x) * k };
+    return { c, r: dist(p, q) * (1 + b * b) / (4 * Math.abs(b)) };
+  }
+  function arcPoint(p, q, b, s) {
+    const { c } = arcCentre(p, q, b);
+    const a = 4 * Math.atan(b) * s, dx = p.x - c.x, dy = p.y - c.y;
+    return { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: c.y + dx * Math.sin(a) + dy * Math.cos(a) };
+  }
+  var bulgeOf = (sweep) => Math.tan(sweep / 4);
+  function splinePoint({ degree: p, knots, points, weights }, u) {
+    const n = points.length / 2;
+    let k = p;
+    while (k < n - 1 && u >= knots[k + 1]) k++;
+    const d = [];
+    for (let j = 0; j <= p; j++) {
+      const i = k - p + j, w = weights ? weights[i] : 1;
+      d.push([points[2 * i] * w, points[2 * i + 1] * w, w]);
+    }
+    for (let r = 1; r <= p; r++) {
+      for (let j = p; j >= r; j--) {
+        const i = k - p + j, span = knots[i + p - r + 1] - knots[i];
+        const t = span > 0 ? (u - knots[i]) / span : 0;
+        d[j] = d[j].map((v, c) => (1 - t) * d[j - 1][c] + t * v);
+      }
+    }
+    return { x: d[p][0] / d[p][2], y: d[p][1] / d[p][2] };
+  }
+  function normaliseSpline(s) {
+    const n = s.points.length / 2, p = s.degree;
+    if (!Number.isInteger(n) || p < 1 || n <= p || s.knots.length !== n + p + 1) return null;
+    for (let i = 1; i < s.knots.length; i++) if (s.knots[i] < s.knots[i - 1]) return null;
+    if (s.weights && (s.weights.length !== n || s.weights.some((w) => !(w > 0)))) return null;
+    const k0 = s.knots[p], k1 = s.knots[n];
+    if (!(k1 > k0)) return null;
+    const out = { degree: p, knots: s.knots.map((k) => (k - k0) / (k1 - k0)), points: s.points.slice() };
+    out.knots[p] = 0;
+    out.knots[n] = 1;
+    if (s.weights && s.weights.some((w) => w !== 1)) out.weights = s.weights.slice();
+    if (s.periodic) out.periodic = true;
+    return out;
+  }
+  function reverseSpline(s) {
+    const points = [];
+    for (let i = s.points.length - 2; i >= 0; i -= 2) points.push(s.points[i], s.points[i + 1]);
+    const out = { ...s, knots: s.knots.map((k) => 1 - k).reverse(), points };
+    if (s.weights) out.weights = s.weights.slice().reverse();
+    return out;
+  }
+  function isClamped(s) {
+    const p = s.degree, k = s.knots, m = k.length;
+    for (let i = 1; i <= p; i++) if (k[i] !== k[0] || k[m - 1 - i] !== k[m - 1]) return false;
+    return k[0] === 0 && k[m - 1] === 1;
+  }
+  function conicSpline(c, m, n, t0, sweep) {
+    const k = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - 1e-9));
+    const h = sweep / k / 2, w = Math.cos(h);
+    const at = (t, f = 1) => [c.x + (m.x * Math.cos(t) + n.x * Math.sin(t)) * f, c.y + (m.y * Math.cos(t) + n.y * Math.sin(t)) * f];
+    const points = [...at(t0)];
+    const weights = [1];
+    const knots = [0, 0, 0];
+    for (let i = 0; i < k; i++) {
+      const ta = t0 + 2 * h * i;
+      const mid = at(ta + h, 1 / w);
+      points.push(mid[0], mid[1], ...at(ta + 2 * h));
+      weights.push(w, 1);
+      if (i < k - 1) knots.push((i + 1) / k, (i + 1) / k);
+    }
+    knots.push(1, 1, 1);
+    return { degree: 2, knots, points, weights };
+  }
+  function arcSpline(p, q, b) {
+    const { c, r } = arcCentre(p, q, b);
+    const t0 = Math.atan2(p.y - c.y, p.x - c.x);
+    return conicSpline(c, { x: r, y: 0 }, { x: 0, y: r }, t0, 4 * Math.atan(b));
+  }
+  function splinePiece(spline) {
+    return { kind: "spline", a: splinePoint(spline, 0), b: splinePoint(spline, 1), spline };
+  }
+  function makeSpline2(s) {
+    const n = normaliseSpline(s);
+    return n && splinePiece(n);
+  }
+  function reversePiece(p) {
+    if (p.kind === "line") return { kind: "line", a: p.b, b: p.a };
+    if (p.kind === "arc") return { kind: "arc", a: p.b, b: p.a, bulge: -p.bulge };
+    return { kind: "spline", a: p.b, b: p.a, spline: reverseSpline(p.spline) };
+  }
+  function transformPiece(p, m) {
+    if (p.kind === "line") return { kind: "line", a: apply(m, p.a), b: apply(m, p.b) };
+    if (p.kind === "arc") {
+      if (isSimilar(m)) return { kind: "arc", a: apply(m, p.a), b: apply(m, p.b), bulge: det(m) < 0 ? -p.bulge : p.bulge };
+      return transformPiece({ kind: "spline", a: p.a, b: p.b, spline: arcSpline(p.a, p.b, p.bulge) }, m);
+    }
+    const points = [];
+    for (let i = 0; i < p.spline.points.length; i += 2) {
+      const q = apply(m, { x: p.spline.points[i], y: p.spline.points[i + 1] });
+      points.push(q.x, q.y);
+    }
+    return { kind: "spline", a: apply(m, p.a), b: apply(m, p.b), spline: { ...p.spline, points } };
+  }
+  function pieceAt(p, s) {
+    if (p.kind === "line") return { x: p.a.x + (p.b.x - p.a.x) * s, y: p.a.y + (p.b.y - p.a.y) * s };
+    if (p.kind === "arc") return arcPoint(p.a, p.b, p.bulge, s);
+    return splinePoint(p.spline, s);
+  }
+  function pieceSamples(p, fine = 1) {
+    if (p.kind === "line") return [p.a];
+    let count2;
+    if (p.kind === "arc") count2 = Math.max(2, Math.ceil(Math.abs(4 * Math.atan(p.bulge)) * 180 / Math.PI * fine));
+    else count2 = Math.max(8, (p.spline.points.length / 2 - p.spline.degree) * 32 * p.spline.degree * fine);
+    const out = [p.a];
+    for (let i = 1; i < count2; i++) out.push(pieceAt(p, i / count2));
+    return out;
+  }
+  function pieceBox(p) {
+    const b = { x0: Math.min(p.a.x, p.b.x), y0: Math.min(p.a.y, p.b.y), x1: Math.max(p.a.x, p.b.x), y1: Math.max(p.a.y, p.b.y) };
+    const add = (q) => {
+      b.x0 = Math.min(b.x0, q.x);
+      b.y0 = Math.min(b.y0, q.y);
+      b.x1 = Math.max(b.x1, q.x);
+      b.y1 = Math.max(b.y1, q.y);
+    };
+    if (p.kind === "line") return b;
+    if (p.kind === "arc") {
+      const { c, r } = arcCentre(p.a, p.b, p.bulge);
+      const sweep = 4 * Math.atan(p.bulge);
+      const start = Math.atan2(p.a.y - c.y, p.a.x - c.x);
+      for (let k = -8; k <= 8; k++) {
+        const t = k * Math.PI / 2;
+        const s = (t - start) / sweep;
+        if (s > 0 && s < 1) add({ x: c.x + r * Math.cos(t), y: c.y + r * Math.sin(t) });
+      }
+      return b;
+    }
+    const count2 = Math.max(64, p.spline.points.length / 2 * 64);
+    const us = [];
+    for (let i = 0; i <= count2; i++) us.push(i / count2);
+    const pts = us.map((u) => splinePoint(p.spline, u));
+    pts.forEach(add);
+    const refine = (f) => {
+      let best = 0;
+      for (let i = 1; i < pts.length; i++) if (f(pts[i]) > f(pts[best])) best = i;
+      let lo = us[Math.max(0, best - 1)], hi = us[Math.min(count2, best + 1)];
+      const g = (Math.sqrt(5) - 1) / 2;
+      for (let it = 0; it < 60 && hi - lo > 1e-12; it++) {
+        const a = hi - g * (hi - lo), c = lo + g * (hi - lo);
+        if (f(splinePoint(p.spline, a)) >= f(splinePoint(p.spline, c))) hi = c;
+        else lo = a;
+      }
+      add(splinePoint(p.spline, (lo + hi) / 2));
+    };
+    refine((q) => q.x);
+    refine((q) => -q.x);
+    refine((q) => q.y);
+    refine((q) => -q.y);
+    return b;
+  }
+  function pieceLength(p) {
+    if (p.kind === "line") return dist(p.a, p.b);
+    if (p.kind === "arc") {
+      const { r } = arcCentre(p.a, p.b, p.bulge);
+      return r * Math.abs(4 * Math.atan(p.bulge));
+    }
+    const s = pieceSamples(p, 1);
+    s.push(p.b);
+    let fine = 0, coarse = 0;
+    for (let i = 1; i < s.length; i++) fine += dist(s[i - 1], s[i]);
+    for (let i = 2; i < s.length; i += 2) coarse += dist(s[i - 2], s[i]);
+    return s.length % 2 ? (4 * fine - coarse) / 3 : fine;
+  }
+  function loopArea(pieces2) {
+    let a = 0;
+    for (const p of pieces2) {
+      if (p.kind === "spline") {
+        const s = pieceSamples(p, 1);
+        s.push(p.b);
+        let fine = 0, coarse = 0;
+        for (let i = 1; i < s.length; i++) fine += s[i - 1].x * s[i].y - s[i].x * s[i - 1].y;
+        for (let i = 2; i < s.length; i += 2) coarse += s[i - 2].x * s[i].y - s[i].x * s[i - 2].y;
+        a += s.length % 2 ? (4 * fine - coarse) / 3 : fine;
+        continue;
+      }
+      a += p.a.x * p.b.y - p.b.x * p.a.y;
+      if (p.kind === "arc") {
+        const { r } = arcCentre(p.a, p.b, p.bulge);
+        const t = Math.abs(4 * Math.atan(p.bulge));
+        a += Math.sign(p.bulge) * r * r * (t - Math.sin(t));
+      }
+    }
+    return a / 2;
+  }
+
+  // src/drawing/chain.ts
+  function movable(p, end) {
+    return p.kind !== "spline" || isClamped(p.spline);
+  }
+  function moveEnd(p, end, to) {
+    const at = end === 0 ? p.a : p.b;
+    if (at.x === to.x && at.y === to.y) return p;
+    if (p.kind !== "spline") return end === 0 ? { ...p, a: to } : { ...p, b: to };
+    if (!isClamped(p.spline)) return p;
+    const points = p.spline.points.slice();
+    const i = end === 0 ? 0 : points.length - 2;
+    points[i] = to.x;
+    points[i + 1] = to.y;
+    return end === 0 ? { ...p, a: to, spline: { ...p.spline, points } } : { ...p, b: to, spline: { ...p.spline, points } };
+  }
+  function chain(drawn2, join) {
+    const items = drawn2.filter(({ piece: p }) => !(p.kind === "line" && dist(p.a, p.b) <= Math.max(join, 1e-9)));
+    const ends = [];
+    for (const { piece } of items) ends.push(piece.a, piece.b);
+    const parent = ends.map((_, i) => i);
+    const find2 = (i) => {
+      while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+      return i;
+    };
+    const cell = Math.max(join, 1e-9);
+    const grid = /* @__PURE__ */ new Map();
+    const key = (x, y) => `${x},${y}`;
+    ends.forEach((p, i) => {
+      const gx = Math.floor(p.x / cell), gy = Math.floor(p.y / cell);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const j of grid.get(key(gx + dx, gy + dy)) || []) {
+            if (dist(p, ends[j]) <= join) parent[find2(i)] = find2(j);
+          }
+        }
+      }
+      const k = key(gx, gy);
+      const list = grid.get(k);
+      if (list) list.push(i);
+      else grid.set(k, [i]);
+    });
+    const node = ends.map((_, i) => find2(i));
+    const members = /* @__PURE__ */ new Map();
+    node.forEach((n, i) => {
+      const m = members.get(n);
+      if (m) m.push(i);
+      else members.set(n, [i]);
+    });
+    const where = /* @__PURE__ */ new Map();
+    let widestJoin = 0;
+    for (const [n, list] of members) {
+      const fixed = list.find((i) => !movable(items[i >> 1].piece, i & 1));
+      let at2;
+      if (fixed !== void 0) at2 = ends[fixed];
+      else {
+        at2 = { x: 0, y: 0 };
+        for (const i of list) {
+          at2.x += ends[i].x;
+          at2.y += ends[i].y;
+        }
+        at2 = { x: at2.x / list.length, y: at2.y / list.length };
+      }
+      for (const i of list) for (const j of list) widestJoin = Math.max(widestJoin, dist(ends[i], ends[j]));
+      where.set(n, at2);
+    }
+    let pieces2 = items.map(({ piece, layer, block }, k) => ({
+      piece: moveEnd(moveEnd(piece, 0, where.get(node[2 * k])), 1, where.get(node[2 * k + 1])),
+      layer,
+      block,
+      from: node[2 * k],
+      to: node[2 * k + 1]
+    }));
+    const seen = /* @__PURE__ */ new Map();
+    let duplicates = 0;
+    pieces2 = pieces2.filter(({ piece, from, to }) => {
+      const k = `${piece.kind} ${Math.min(from, to)} ${Math.max(from, to)}`;
+      const mid = pieceAt(piece, 0.5);
+      const list = seen.get(k);
+      if (list && list.some((m) => dist(m, mid) <= Math.max(join, 1e-6))) {
+        duplicates++;
+        return false;
+      }
+      if (list) list.push(mid);
+      else seen.set(k, [mid]);
+      return true;
+    });
+    const at = /* @__PURE__ */ new Map();
+    pieces2.forEach(({ from, to }, i) => {
+      for (const n of from === to ? [from] : [from, to]) {
+        const l = at.get(n);
+        if (l) l.push(i);
+        else at.set(n, [i]);
+      }
+    });
+    const branches = [];
+    for (const [n, list] of at) if (list.length > 2) branches.push(where.get(n));
+    const used = new Array(pieces2.length).fill(false);
+    const contours = [];
+    const next = (n) => (at.get(n) || []).find((i) => !used[i]);
+    for (let s = 0; s < pieces2.length; s++) {
+      if (used[s]) continue;
+      used[s] = true;
+      const first = pieces2[s];
+      const run = [first.piece];
+      const layers = /* @__PURE__ */ new Set([first.layer]);
+      const blocks = new Set(first.block ? [first.block] : []);
+      const start = first.from;
+      let end = first.to;
+      while (end !== start) {
+        const i = next(end);
+        if (i === void 0) break;
+        used[i] = true;
+        const q = pieces2[i];
+        layers.add(q.layer);
+        if (q.block) blocks.add(q.block);
+        if (q.from === end) {
+          run.push(q.piece);
+          end = q.to;
+        } else {
+          run.push(reversePiece(q.piece));
+          end = q.from;
+        }
+      }
+      let head = start;
+      if (end !== start) {
+        for (; ; ) {
+          const i = next(head);
+          if (i === void 0) break;
+          used[i] = true;
+          const q = pieces2[i];
+          layers.add(q.layer);
+          if (q.block) blocks.add(q.block);
+          if (q.to === head) {
+            run.unshift(q.piece);
+            head = q.from;
+          } else {
+            run.unshift(reversePiece(q.piece));
+            head = q.to;
+          }
+          if (head === end) break;
+        }
+      }
+      contours.push({ pieces: run, closed: head === end, layers: [...layers], blocks: [...blocks] });
+    }
+    return { contours, duplicates, branches, widestJoin };
+  }
+
+  // src/drawing/dxf.ts
+  var INSUNITS = {
+    1: ["inches", 25.4],
+    2: ["feet", 304.8],
+    3: ["miles", 1609344],
+    4: ["mm", 1],
+    5: ["cm", 10],
+    6: ["m", 1e3],
+    7: ["km", 1e6],
+    8: ["microinches", 254e-7],
+    9: ["mils", 0.0254],
+    10: ["yards", 914.4],
+    11: ["\xE5ngstr\xF6ms", 1e-7],
+    12: ["nanometres", 1e-6],
+    13: ["micrometres", 1e-3],
+    14: ["decimetres", 100],
+    15: ["decametres", 1e4],
+    16: ["hectometres", 1e5]
+  };
+  var num = (v, d = 0) => {
+    const n = v === void 0 ? NaN : parseFloat(v);
+    return Number.isFinite(n) ? n : d;
+  };
+  function get(e, code) {
+    for (const [c, v] of e.pairs) if (c === code) return v;
+    return void 0;
+  }
+  function all(e, code) {
+    const out = [];
+    for (const [c, v] of e.pairs) if (c === code) out.push(num(v));
+    return out;
+  }
+  function pairs(text) {
+    const lines = text.split(/\r\n|\r|\n/);
+    const out = [];
+    for (let i = 0; i + 1 < lines.length; i += 2) {
+      const code = parseInt(lines[i].trim(), 10);
+      if (!Number.isFinite(code)) throw new Error(`Line ${i + 1} should be a group code, not "${lines[i].trim().slice(0, 20)}".`);
+      out.push([code, lines[i + 1].trim()]);
+    }
+    return out;
+  }
+  function entities(p, i, stop) {
+    const list = [];
+    let open = null;
+    while (i < p.length) {
+      if (p[i][0] !== 0) {
+        i++;
+        continue;
+      }
+      const type = p[i][1];
+      if (stop.includes(type)) break;
+      const e = { type, pairs: [], children: [] };
+      i++;
+      while (i < p.length && p[i][0] !== 0) e.pairs.push(p[i++]);
+      if (type === "SEQEND") {
+        open = null;
+        continue;
+      }
+      if (open && (type === "VERTEX" || type === "ATTRIB")) {
+        open.children.push(e);
+        continue;
+      }
+      open = type === "POLYLINE" || type === "INSERT" && get(e, 66) === "1" ? e : null;
+      list.push(e);
+    }
+    return { list, next: i };
+  }
+  function readDxf(text) {
+    if (text.startsWith("AutoCAD Binary DXF")) throw new Error("This is a binary DXF: save it as an ASCII DXF and open that.");
+    const p = pairs(text);
+    let insunits = 0;
+    const layerTable = /* @__PURE__ */ new Map();
+    const blocks = /* @__PURE__ */ new Map();
+    let model = [];
+    for (let i = 0; i < p.length; i++) {
+      if (p[i][0] !== 0 || p[i][1] !== "SECTION") continue;
+      const name = p[i + 1]?.[1];
+      i += 2;
+      if (name === "HEADER") {
+        for (; i < p.length && !(p[i][0] === 0 && p[i][1] === "ENDSEC"); i++) {
+          if (p[i][0] === 9 && p[i][1] === "$INSUNITS" && p[i + 1]?.[0] === 70) insunits = parseInt(p[i + 1][1], 10);
+        }
+      } else if (name === "TABLES") {
+        for (; i < p.length && !(p[i][0] === 0 && p[i][1] === "ENDSEC"); i++) {
+          if (p[i][0] !== 0 || p[i][1] !== "LAYER") continue;
+          let layer = "", flags = 0, colour = 1;
+          for (i++; i < p.length && p[i][0] !== 0; i++) {
+            if (p[i][0] === 2) layer = p[i][1];
+            else if (p[i][0] === 70) flags = parseInt(p[i][1], 10) || 0;
+            else if (p[i][0] === 62) colour = parseInt(p[i][1], 10) || 0;
+          }
+          i--;
+          if (layer) layerTable.set(layer, colour < 0 || (flags & 1) !== 0);
+        }
+      } else if (name === "BLOCKS") {
+        while (i < p.length && !(p[i][0] === 0 && p[i][1] === "ENDSEC")) {
+          if (p[i][0] === 0 && p[i][1] === "BLOCK") {
+            const head = { type: "BLOCK", pairs: [], children: [] };
+            for (i++; i < p.length && p[i][0] !== 0; i++) head.pairs.push(p[i]);
+            const { list, next } = entities(p, i, ["ENDBLK"]);
+            blocks.set(get(head, 2) ?? "", { base: { x: num(get(head, 10)), y: num(get(head, 20)) }, list });
+            i = next + 1;
+          } else i++;
+        }
+      } else if (name === "ENTITIES") {
+        const { list, next } = entities(p, i, ["ENDSEC"]);
+        model = list;
+        i = next;
+      }
+    }
+    const drawn2 = [];
+    const skipped = {};
+    const problems = /* @__PURE__ */ new Set();
+    const skip = (what) => {
+      skipped[what] = (skipped[what] || 0) + 1;
+    };
+    function emit(e, m, inherited, depth, block) {
+      if (get(e, 67) === "1") {
+        skip("paper space");
+        return;
+      }
+      let layer = get(e, 8) ?? "0";
+      if (layer === "0" && inherited) layer = inherited;
+      const ez = num(get(e, 230), 1);
+      const ocs = ez < 0 ? multiply(m, scale(-1, 1)) : m;
+      const out = (piece, mat) => {
+        if (piece) drawn2.push({ piece: transformPiece(piece, mat), layer, block });
+      };
+      const pt2 = (x, y) => ({ x, y });
+      switch (e.type) {
+        case "LINE":
+          out({ kind: "line", a: pt2(num(get(e, 10)), num(get(e, 20))), b: pt2(num(get(e, 11)), num(get(e, 21))) }, m);
+          return;
+        case "CIRCLE": {
+          const c = pt2(num(get(e, 10)), num(get(e, 20))), r = num(get(e, 40));
+          if (!(r > 0)) return;
+          const a = pt2(c.x + r, c.y), b = pt2(c.x - r, c.y);
+          out({ kind: "arc", a, b, bulge: 1 }, ocs);
+          out({ kind: "arc", a: b, b: a, bulge: 1 }, ocs);
+          return;
+        }
+        case "ARC": {
+          const c = pt2(num(get(e, 10)), num(get(e, 20))), r = num(get(e, 40));
+          const s = num(get(e, 50)) * Math.PI / 180;
+          let sweep = num(get(e, 51)) * Math.PI / 180 - s;
+          while (sweep <= 0) sweep += 2 * Math.PI;
+          while (sweep > 2 * Math.PI) sweep -= 2 * Math.PI;
+          if (!(r > 0)) return;
+          const parts = sweep > Math.PI ? 2 : 1;
+          for (let k = 0; k < parts; k++) {
+            const t0 = s + sweep * k / parts, t1 = s + sweep * (k + 1) / parts;
+            out({ kind: "arc", a: pt2(c.x + r * Math.cos(t0), c.y + r * Math.sin(t0)), b: pt2(c.x + r * Math.cos(t1), c.y + r * Math.sin(t1)), bulge: bulgeOf(sweep / parts) }, ocs);
+          }
+          return;
+        }
+        case "ELLIPSE": {
+          const c = pt2(num(get(e, 10)), num(get(e, 20))), major = pt2(num(get(e, 11)), num(get(e, 21)));
+          const ratio = num(get(e, 40), 1);
+          const t0 = num(get(e, 41)), t1 = num(get(e, 42), 2 * Math.PI);
+          let sweep = t1 - t0;
+          while (sweep <= 1e-12) sweep += 2 * Math.PI;
+          while (sweep > 2 * Math.PI + 1e-12) sweep -= 2 * Math.PI;
+          const sign = ez < 0 ? -1 : 1;
+          const minor = pt2(-major.y * ratio * sign, major.x * ratio * sign);
+          const parts = sweep > Math.PI + 1e-9 && sweep < 2 * Math.PI - 1e-9 ? 2 : 1;
+          for (let k = 0; k < parts; k++) out(makeSpline2(conicSpline(c, major, minor, t0 + sweep * k / parts, sweep / parts)), m);
+          return;
+        }
+        case "LWPOLYLINE": {
+          const verts = [];
+          for (const [code, v] of e.pairs) {
+            if (code === 10) verts.push({ x: num(v), y: 0, b: 0 });
+            else if (code === 20 && verts.length) verts[verts.length - 1].y = num(v);
+            else if (code === 42 && verts.length) verts[verts.length - 1].b = num(v);
+          }
+          polyline(verts, (parseInt(get(e, 70) ?? "0", 10) & 1) !== 0, ocs);
+          return;
+        }
+        case "POLYLINE": {
+          const flags = parseInt(get(e, 70) ?? "0", 10) || 0;
+          if (flags & (16 | 64)) {
+            skip("mesh");
+            return;
+          }
+          const is3d = (flags & 8) !== 0;
+          const fitted = (flags & 4) !== 0;
+          const verts = e.children.filter((v) => v.type === "VERTEX").filter((v) => {
+            const f = parseInt(get(v, 70) ?? "0", 10) || 0;
+            return fitted ? (f & 16) === 0 : true;
+          }).map((v) => ({ x: num(get(v, 10)), y: num(get(v, 20)), b: is3d ? 0 : num(get(v, 42)) }));
+          polyline(verts, (flags & 1) !== 0, is3d ? m : ocs);
+          return;
+        }
+        case "SPLINE": {
+          const degree = parseInt(get(e, 71) ?? "3", 10);
+          const xs = all(e, 10), ys = all(e, 20);
+          if (!xs.length) {
+            problems.add("A SPLINE has only fit points (no control points): left out.");
+            return;
+          }
+          const points = [];
+          xs.forEach((x, k) => points.push(x, ys[k] ?? 0));
+          const weights = all(e, 41);
+          const s = makeSpline2({ degree, knots: all(e, 40), points, ...weights.length === xs.length ? { weights } : {} });
+          if (!s) {
+            problems.add("A SPLINE whose knots don't match its control points: left out.");
+            return;
+          }
+          out(s, m);
+          return;
+        }
+        case "INSERT": {
+          const outerBlock = block;
+          const block2 = blocks.get(get(e, 2) ?? "");
+          if (!block2) {
+            problems.add(`An INSERT of a block that isn't there ("${get(e, 2)}"): left out.`);
+            return;
+          }
+          if (depth > 16) {
+            problems.add("Blocks inserted more than 16 deep: the deeper ones left out.");
+            return;
+          }
+          const sx = num(get(e, 41), 1), sy = num(get(e, 42), 1), rot = num(get(e, 50));
+          const cols = Math.max(1, parseInt(get(e, 70) ?? "1", 10) || 1), rows = Math.max(1, parseInt(get(e, 71) ?? "1", 10) || 1);
+          const dc = num(get(e, 44)), dr = num(get(e, 45));
+          const at = multiply(ocs, multiply(translate(num(get(e, 10)), num(get(e, 20))), rotate(rot)));
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const mat = multiply(at, multiply(translate(c * dc, r * dr), multiply(scale(sx, sy), translate(-block2.base.x, -block2.base.y))));
+              const name = get(e, 2) ?? "";
+              for (const child of block2.list) emit(child, mat, layer, depth + 1, outerBlock ?? (name.startsWith("*") ? void 0 : name));
+            }
+          }
+          return;
+        }
+        default:
+          skip(e.type);
+      }
+      function polyline(verts, closed, mat) {
+        const n = verts.length;
+        for (let k = 0; k < (closed ? n : n - 1); k++) {
+          const a = verts[k], b = verts[(k + 1) % n];
+          if (a.x === b.x && a.y === b.y) continue;
+          if (Math.abs(a.b) < 1e-12) {
+            out({ kind: "line", a: pt2(a.x, a.y), b: pt2(b.x, b.y) }, mat);
+            continue;
+          }
+          if (Math.abs(a.b) > 1) {
+            const sweep = 4 * Math.atan(a.b), h = bulgeOf(sweep / 2);
+            const m2 = arcMid(a, b, a.b);
+            out({ kind: "arc", a: pt2(a.x, a.y), b: m2, bulge: h }, mat);
+            out({ kind: "arc", a: m2, b: pt2(b.x, b.y), bulge: h }, mat);
+            continue;
+          }
+          out({ kind: "arc", a: pt2(a.x, a.y), b: pt2(b.x, b.y), bulge: a.b }, mat);
+        }
+      }
+    }
+    for (const e of model) emit(e, IDENTITY, "", 0);
+    const counts = /* @__PURE__ */ new Map();
+    for (const d of drawn2) counts.set(d.layer, (counts.get(d.layer) || 0) + 1);
+    const layers = [...counts].map(([name, pieces2]) => ({
+      name,
+      pieces: pieces2,
+      off: layerTable.get(name) === true || name.toLowerCase() === "defpoints"
+    }));
+    const u = INSUNITS[insunits];
+    const units2 = u ? { label: u[0], mmPerUnit: u[1], from: `$INSUNITS ${insunits}, ${u[0]}` } : { label: "not given", mmPerUnit: null, from: insunits ? `$INSUNITS ${insunits}, unknown` : "the file d\
+oesn't say" };
+    return { drawn: drawn2, layers, units: units2, skipped, problems: [...problems] };
+  }
+  function arcMid(a, b, bulge) {
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y;
+    const s = bulge / 2;
+    return { x: mx + dy * s, y: my - dx * s };
+  }
+
+  // src/drawing/parts.ts
+  function polyBox(poly) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of poly) {
+      x0 = Math.min(x0, p.x);
+      y0 = Math.min(y0, p.y);
+      x1 = Math.max(x1, p.x);
+      y1 = Math.max(y1, p.y);
+    }
+    return { x0, y0, x1, y1 };
+  }
+  var overlap = (a, b) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+  function polygon(pieces2) {
+    const out = [];
+    for (const p of pieces2) out.push(...pieceSamples(p, 0.25));
+    return out;
+  }
+  var banded = /* @__PURE__ */ new WeakMap();
+  function bandsOf(poly) {
+    let b = banded.get(poly);
+    if (!b) {
+      let y0 = Infinity, y1 = -Infinity;
+      for (const p of poly) {
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+      const n = Math.max(1, Math.min(256, Math.floor(poly.length / 8))), h = (y1 - y0) / n || 1;
+      const bands = Array.from({ length: n }, () => []);
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const lo = Math.max(0, Math.floor((Math.min(poly[i].y, poly[j].y) - y0) / h)), hi = Math.min(n - 1, Math.floor((Math.max(poly[i].y, poly[j].y) - y0) / h));
+        for (let k = lo; k <= hi; k++) bands[k].push(i);
+      }
+      b = { y0, h, bands };
+      banded.set(poly, b);
+    }
+    return b;
+  }
+  function inside(p, poly) {
+    let c = false;
+    if (poly.length < 64) {
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if (a.y > p.y !== b.y > p.y && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) c = !c;
+      }
+      return c;
+    }
+    const { y0, h, bands } = bandsOf(poly);
+    const k = Math.floor((p.y - y0) / h);
+    if (k < 0 || k >= bands.length) return false;
+    for (const i of bands[k]) {
+      const a = poly[i], b = poly[(i + poly.length - 1) % poly.length];
+      if (a.y > p.y !== b.y > p.y && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  }
+  function within(a, b) {
+    if (Math.abs(a.area) >= Math.abs(b.area)) return false;
+    const e = 1e-6 * Math.max(b.box.x1 - b.box.x0, b.box.y1 - b.box.y0, 1);
+    if (a.box.x0 < b.box.x0 - e || a.box.y0 < b.box.y0 - e || a.box.x1 > b.box.x1 + e || a.box.y1 > b.box.y1 + e) return false;
+    const step = Math.max(1, Math.floor(a.poly.length / 15));
+    let yes = 0, all2 = 0;
+    for (let i = 0; i < a.poly.length; i += step) {
+      all2++;
+      if (inside(a.poly[i], b.poly)) yes++;
+    }
+    return yes * 2 > all2;
+  }
+  function reverseLoop(pieces2) {
+    return pieces2.slice().reverse().map(reversePiece);
+  }
+  function boxOf(pieces2) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pieces2) {
+      const b = pieceBox(p);
+      x0 = Math.min(x0, b.x0);
+      y0 = Math.min(y0, b.y0);
+      x1 = Math.max(x1, b.x1);
+      y1 = Math.max(y1, b.y1);
+    }
+    return { x0, y0, x1, y1 };
+  }
+  function moments(loops) {
+    let A = 0, cx = 0, cy = 0, sxy = 0;
+    for (const poly of loops) {
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length];
+        const c = p.x * q.y - q.x * p.y;
+        A += c / 2;
+        cx += (p.x + q.x) * c / 6;
+        cy += (p.y + q.y) * c / 6;
+        sxy += (p.x * q.y + 2 * p.x * p.y + 2 * q.x * q.y + q.x * p.y) * c / 24;
+      }
+    }
+    if (!A) return { centre: { x: 0, y: 0 }, ixy: 0 };
+    const centre = { x: cx / A, y: cy / A };
+    return { centre, ixy: sxy - A * centre.x * centre.y };
+  }
+  function blockName(name) {
+    const m = /^P\d+ (.+)$/.exec(name);
+    return m ? m[1].replace(/(\S)_ /g, "$1, ") : name;
+  }
+  var TURNED = " (turned over)";
+  function turnOver(s) {
+    const m = [-1, 0, 0, 1, s.w, 0];
+    const flip = (loop) => reverseLoop(loop.map((p) => transformPiece(p, m)));
+    return { ...s, outline: flip(s.outline), holes: s.holes.map(flip), centre: { x: s.w - s.centre.x, y: s.centre.y }, ixy: -s.ixy };
+  }
+  function shapes(contours) {
+    let tiny = 0;
+    const loops = [];
+    for (const c of contours) {
+      const area2 = loopArea(c.pieces);
+      if (Math.abs(area2) < 1e-6) {
+        tiny++;
+        continue;
+      }
+      const poly = polygon(c.pieces);
+      loops.push({ pieces: c.pieces, area: area2, poly, box: polyBox(poly), layers: c.layers, blocks: c.blocks, role: c.role });
+    }
+    loops.sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
+    let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+    for (const l of loops) {
+      gx0 = Math.min(gx0, l.box.x0);
+      gy0 = Math.min(gy0, l.box.y0);
+      gx1 = Math.max(gx1, l.box.x1);
+      gy1 = Math.max(gy1, l.box.y1);
+    }
+    const G = Math.max(1, Math.min(128, Math.ceil(Math.sqrt(loops.length)))), cw = (gx1 - gx0) / G || 1, ch = (gy1 - gy0) / G || 1;
+    const cells = Array.from({ length: G * G }, () => []);
+    const span = (b) => [
+      Math.max(0, Math.min(G - 1, Math.floor((b.x0 - gx0) / cw))),
+      Math.max(0, Math.min(G - 1, Math.floor((b.y0 - gy0) / ch))),
+      Math.max(0, Math.min(G - 1, Math.floor((b.x1 - gx0) / cw))),
+      Math.max(0, Math.min(G - 1, Math.floor((b.y1 - gy0) / ch)))
+    ];
+    const parent = [], isOutline = [];
+    loops.forEach((l, i) => {
+      let best = -1;
+      const [cx, cy] = span(l.box), cell = cells[cy * G + cx];
+      for (let k = cell.length - 1; k >= 0; k--) if (within(l, loops[cell[k]])) {
+        best = cell[k];
+        break;
+      }
+      const [x0, y0, x1, y1] = span(l.box);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells[y * G + x].push(i);
+      parent.push(best);
+      isOutline.push(l.role ? l.role === "outline" : best < 0 || !isOutline[best]);
+    });
+    const owner = loops.map((_, i) => {
+      let a = parent[i];
+      while (a >= 0 && !isOutline[a]) a = parent[a];
+      return a;
+    });
+    let crossing = 0;
+    for (let i = 0; i < loops.length; i++) {
+      const near = /* @__PURE__ */ new Set();
+      const [x0, y0, x1, y1] = span(loops[i].box);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (const j of cells[y * G + x]) {
+        if (j >= i) break;
+        near.add(j);
+      }
+      for (const j of near) {
+        if (!overlap(loops[i].box, loops[j].box)) continue;
+        let anc = parent[i];
+        while (anc >= 0 && anc !== j) anc = parent[anc];
+        if (anc === j) continue;
+        const step = Math.max(1, Math.floor(loops[i].poly.length / 15));
+        let yes = 0, all2 = 0;
+        for (let k = 0; k < loops[i].poly.length; k += step) {
+          all2++;
+          if (inside(loops[i].poly[k], loops[j].poly)) yes++;
+        }
+        if (yes >= 2 && all2 - yes >= 2) {
+          crossing++;
+          break;
+        }
+      }
+    }
+    const holesOf = /* @__PURE__ */ new Map();
+    owner.forEach((o, j) => {
+      if (o >= 0 && !isOutline[j]) {
+        const l = holesOf.get(o);
+        if (l) l.push(j);
+        else holesOf.set(o, [j]);
+      }
+    });
+    const out = [];
+    loops.forEach((l, i) => {
+      if (!isOutline[i]) return;
+      const outline = l.area > 0 ? l.pieces : reverseLoop(l.pieces);
+      const holeLoops = (holesOf.get(i) ?? []).map((j) => loops[j]);
+      const holes = holeLoops.map((h) => h.area < 0 ? h.pieces : reverseLoop(h.pieces));
+      const box2 = boxOf(outline);
+      const move = translate(-box2.x0, -box2.y0);
+      const o = outline.map((p) => transformPiece(p, move));
+      const hs = holes.map((h) => h.map((p) => transformPiece(p, move)));
+      const area2 = Math.abs(l.area) - holeLoops.reduce((s, h) => s + Math.abs(h.area), 0);
+      const perimeter = [o, ...hs].reduce((s, loop) => s + loop.reduce((t, p) => t + pieceLength(p), 0), 0);
+      const { centre, ixy } = moments([polygon(o), ...hs.map(polygon)]);
+      const layers = /* @__PURE__ */ new Set([...l.layers, ...holeLoops.flatMap((h) => h.layers)]);
+      const blocks = /* @__PURE__ */ new Set([...l.blocks ?? [], ...holeLoops.flatMap((h) => h.blocks ?? [])]);
+      const named = blocks.size === 1 ? blockName([...blocks][0]) : void 0;
+      const turned2 = named?.endsWith(TURNED);
+      const block = blocks.size === 1 ? [...blocks][0].replace(/ \(turned over\)$/, "") : void 0;
+      out.push((turned2 ? turnOver : (x) => x)({
+        ...named ? { name: turned2 ? named.slice(0, -TURNED.length) : named, block } : {},
+        outline: o,
+        holes: hs,
+        w: box2.x1 - box2.x0,
+        h: box2.y1 - box2.y0,
+        area: area2,
+        perimeter,
+        at: { x: box2.x0, y: box2.y0 },
+        centre,
+        ixy,
+        layers: [...layers]
+      }));
+    });
+    return { shapes: out, tiny, crossing };
+  }
+  var r6 = (v) => Math.round(v * 1e6) / 1e6;
+  function toLoop(pieces2) {
+    const out = [];
+    for (const p of pieces2) {
+      out.push(r6(p.a.x), r6(p.a.y));
+      if (p.kind === "line") out.push(0);
+      else if (p.kind === "arc") out.push(r6(p.bulge));
+      else {
+        const s = p.spline;
+        const sp = { degree: s.degree, knots: s.knots.map((k) => Math.round(k * 1e9) / 1e9), points: s.points.map(r6) };
+        if (s.weights) sp.weights = s.weights.map((w) => Math.round(w * 1e9) / 1e9);
+        out.push(sp);
+      }
+    }
+    return out;
+  }
+
+  // src/drawing/svg.ts
+  var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  function decode(s) {
+    return s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (all2, e) => {
+      if (e[0] === "#") return String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+      return ENTITIES[e] ?? all2;
+    });
+  }
+  function parseXml(text) {
+    const root = { name: "#root", attrs: {}, children: [] };
+    const stack = [root];
+    let i = 0;
+    while (i < text.length) {
+      const lt = text.indexOf("<", i);
+      if (lt < 0) break;
+      if (text.startsWith("<!--", lt)) {
+        const e = text.indexOf("-->", lt + 4);
+        i = e < 0 ? text.length : e + 3;
+        continue;
+      }
+      if (text.startsWith("<![CDATA[", lt)) {
+        const e = text.indexOf("]]>", lt);
+        i = e < 0 ? text.length : e + 3;
+        continue;
+      }
+      if (text.startsWith("<?", lt)) {
+        const e = text.indexOf("?>", lt);
+        i = e < 0 ? text.length : e + 2;
+        continue;
+      }
+      if (text.startsWith("<!", lt)) {
+        let depth = 0, k2 = lt + 2;
+        for (; k2 < text.length; k2++) {
+          if (text[k2] === "[") depth++;
+          else if (text[k2] === "]") depth--;
+          else if (text[k2] === ">" && depth <= 0) break;
+        }
+        i = k2 + 1;
+        continue;
+      }
+      if (text[lt + 1] === "/") {
+        const e = text.indexOf(">", lt);
+        const name = text.slice(lt + 2, e).trim();
+        for (let k2 = stack.length - 1; k2 > 0; k2--) if (stack[k2].name === name) {
+          stack.length = k2;
+          break;
+        }
+        i = e + 1;
+        continue;
+      }
+      const m = /^<([^\s/>]+)/.exec(text.slice(lt, lt + 200));
+      if (!m) {
+        i = lt + 1;
+        continue;
+      }
+      const el = { name: m[1], attrs: {}, children: [] };
+      let k = lt + m[0].length;
+      const attr = /\s*([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')|\s*(\/?>)/y;
+      let closed = false;
+      for (; ; ) {
+        attr.lastIndex = k;
+        const a = attr.exec(text);
+        if (!a) {
+          k = text.indexOf(">", k) + 1 || text.length;
+          break;
+        }
+        k = attr.lastIndex;
+        if (a[5]) {
+          closed = a[5] === "/>";
+          break;
+        }
+        el.attrs[a[1]] = decode(a[3] ?? a[4] ?? "");
+      }
+      stack[stack.length - 1].children.push(el);
+      if (!closed) stack.push(el);
+      i = k;
+    }
+    return root;
+  }
+  var NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
+  var numbers = (s) => s ? (s.match(NUMBER) || []).map(Number) : [];
+  var num2 = (s, d = 0) => {
+    const n = numbers(s);
+    return n.length ? n[0] : d;
+  };
+  var MM_PER = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96, "": 25.4 / 96, q: 0.25 };
+  function lengthMm(s) {
+    if (!s) return null;
+    const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-z%]*)\s*$/i.exec(s);
+    if (!m) return null;
+    const unit2 = m[2].toLowerCase();
+    const per = MM_PER[unit2];
+    return per === void 0 ? null : { mm: parseFloat(m[1]) * per, unit: unit2 || "px" };
+  }
+  function parseTransform(s) {
+    let m = IDENTITY;
+    if (!s) return m;
+    const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g;
+    let f;
+    while (f = re.exec(s)) {
+      const a = numbers(f[2]);
+      let t = IDENTITY;
+      switch (f[1]) {
+        case "matrix":
+          if (a.length >= 6) t = [a[0], a[1], a[2], a[3], a[4], a[5]];
+          break;
+        case "translate":
+          t = translate(a[0] ?? 0, a[1] ?? 0);
+          break;
+        case "scale":
+          t = scale(a[0] ?? 1, a[1] ?? a[0] ?? 1);
+          break;
+        case "rotate":
+          t = rotate(a[0] ?? 0);
+          if (a.length >= 3) t = multiply(translate(a[1], a[2]), multiply(t, translate(-a[1], -a[2])));
+          break;
+        case "skewX":
+          t = [1, 0, Math.tan((a[0] ?? 0) * Math.PI / 180), 1, 0, 0];
+          break;
+        case "skewY":
+          t = [1, Math.tan((a[0] ?? 0) * Math.PI / 180), 0, 1, 0, 0];
+          break;
+      }
+      m = multiply(m, t);
+    }
+    return m;
+  }
+  function styleOf(el) {
+    const out = {};
+    for (const k of ["display", "visibility", "stroke"]) if (el.attrs[k] !== void 0) out[k] = el.attrs[k].trim();
+    for (const decl of (el.attrs.style || "").split(";")) {
+      const c = decl.indexOf(":");
+      if (c > 0) out[decl.slice(0, c).trim().toLowerCase()] = decl.slice(c + 1).trim();
+    }
+    return out;
+  }
+  var pt = (x, y) => ({ x, y });
+  function arcPieces(p, rx, ry, phiDeg, large, sweepFlag, q) {
+    if (dist(p, q) < 1e-12) return [];
+    rx = Math.abs(rx);
+    ry = Math.abs(ry);
+    if (rx === 0 || ry === 0) return [{ kind: "line", a: p, b: q }];
+    const phi = phiDeg * Math.PI / 180, cos = Math.cos(phi), sin = Math.sin(phi);
+    const dx = (p.x - q.x) / 2, dy = (p.y - q.y) / 2;
+    const x1 = cos * dx + sin * dy, y1 = -sin * dx + cos * dy;
+    const lambda = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry);
+    if (lambda > 1) {
+      const s = Math.sqrt(lambda);
+      rx *= s;
+      ry *= s;
+    }
+    const num22 = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+    const den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+    let k = Math.sqrt(Math.max(0, num22 / den));
+    if (large === sweepFlag) k = -k;
+    const cx1 = k * rx * y1 / ry, cy1 = -k * ry * x1 / rx;
+    const c = pt(cos * cx1 - sin * cy1 + (p.x + q.x) / 2, sin * cx1 + cos * cy1 + (p.y + q.y) / 2);
+    const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    const t1 = ang(1, 0, (x1 - cx1) / rx, (y1 - cy1) / ry);
+    let dt = ang((x1 - cx1) / rx, (y1 - cy1) / ry, (-x1 - cx1) / rx, (-y1 - cy1) / ry);
+    if (!sweepFlag && dt > 0) dt -= 2 * Math.PI;
+    else if (sweepFlag && dt < 0) dt += 2 * Math.PI;
+    const halves = Math.abs(dt) > Math.PI ? 2 : 1;
+    const out = [];
+    if (Math.abs(rx - ry) <= 1e-9 * Math.max(rx, ry)) {
+      let a = p;
+      for (let h = 1; h <= halves; h++) {
+        const t = t1 + dt * h / halves;
+        const b = h === halves ? q : pt(c.x + rx * Math.cos(t + phi), c.y + rx * Math.sin(t + phi));
+        out.push({ kind: "arc", a, b, bulge: bulgeOf(dt / halves) });
+        a = b;
+      }
+      return out;
+    }
+    const m = pt(rx * cos, rx * sin), n = pt(-ry * sin, ry * cos);
+    for (let h = 0; h < halves; h++) {
+      const s = makeSpline2(conicSpline(c, m, n, t1 + dt * h / halves, dt / halves));
+      if (s) out.push(s);
+    }
+    if (out.length) {
+      out[0] = { ...out[0], a: p };
+      out[out.length - 1] = { ...out[out.length - 1], b: q };
+    }
+    return out;
+  }
+  function bezier(points) {
+    const flat = [];
+    for (const q of points) flat.push(q.x, q.y);
+    const d = points.length - 1;
+    return makeSpline2({ degree: d, knots: [...Array(d + 1).fill(0), ...Array(d + 1).fill(1)], points: flat });
+  }
+  function pathPieces(d) {
+    const out = [];
+    const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g) || [];
+    let i = 0, cmd = "";
+    let cur = pt(0, 0), start = pt(0, 0), lastC = null, lastQ = null;
+    const isCmd = (t) => t !== void 0 && /^[A-Za-z]$/.test(t);
+    const n = () => parseFloat(tokens[i++]);
+    const flag = () => {
+      const t = tokens[i];
+      if (t === "0" || t === "1") {
+        i++;
+        return t === "1";
+      }
+      tokens[i] = t.slice(1);
+      return t[0] === "1";
+    };
+    const line = (q) => {
+      if (dist(cur, q) > 0) out.push({ kind: "line", a: cur, b: q });
+      cur = q;
+    };
+    while (i < tokens.length) {
+      if (isCmd(tokens[i])) cmd = tokens[i++];
+      else if (!cmd) {
+        i++;
+        continue;
+      }
+      const rel = cmd === cmd.toLowerCase();
+      const o = rel ? cur : pt(0, 0);
+      const C = cmd.toUpperCase();
+      let keepC = null, keepQ = null;
+      try {
+        switch (C) {
+          case "M":
+            cur = start = pt(o.x + n(), o.y + n());
+            cmd = rel ? "l" : "L";
+            break;
+          case "L":
+            line(pt(o.x + n(), o.y + n()));
+            break;
+          case "H":
+            line(pt((rel ? cur.x : 0) + n(), cur.y));
+            break;
+          case "V":
+            line(pt(cur.x, (rel ? cur.y : 0) + n()));
+            break;
+          case "C": {
+            const c1 = pt(o.x + n(), o.y + n()), c2 = pt(o.x + n(), o.y + n()), q = pt(o.x + n(), o.y + n());
+            const s = bezier([cur, c1, c2, q]);
+            if (s) out.push(s);
+            cur = q;
+            keepC = c2;
+            break;
+          }
+          case "S": {
+            const c1 = lastC ? pt(2 * cur.x - lastC.x, 2 * cur.y - lastC.y) : cur;
+            const c2 = pt(o.x + n(), o.y + n()), q = pt(o.x + n(), o.y + n());
+            const s = bezier([cur, c1, c2, q]);
+            if (s) out.push(s);
+            cur = q;
+            keepC = c2;
+            break;
+          }
+          case "Q": {
+            const c1 = pt(o.x + n(), o.y + n()), q = pt(o.x + n(), o.y + n());
+            const s = bezier([cur, c1, q]);
+            if (s) out.push(s);
+            cur = q;
+            keepQ = c1;
+            break;
+          }
+          case "T": {
+            const c1 = lastQ ? pt(2 * cur.x - lastQ.x, 2 * cur.y - lastQ.y) : cur;
+            const q = pt(o.x + n(), o.y + n());
+            const s = bezier([cur, c1, q]);
+            if (s) out.push(s);
+            cur = q;
+            keepQ = c1;
+            break;
+          }
+          case "A": {
+            const rx = n(), ry = n(), phi = n(), large = flag(), sweep = flag();
+            const q = pt(o.x + n(), o.y + n());
+            out.push(...arcPieces(cur, rx, ry, phi, large, sweep, q));
+            cur = q;
+            break;
+          }
+          case "Z":
+            line(start);
+            cur = start;
+            break;
+          default:
+            i++;
+        }
+      } catch {
+        break;
+      }
+      if ([cur.x, cur.y].some((v) => !Number.isFinite(v))) break;
+      lastC = keepC;
+      lastQ = keepQ;
+    }
+    return out.map((p) => {
+      if (p.kind !== "spline" || p.spline.weights) return p;
+      const s = p.spline.points, ax = p.a.x, ay = p.a.y, bx = p.b.x - ax, by = p.b.y - ay, l = Math.hypot(bx, by);
+      if (!(l > 0)) return p;
+      for (let k = 0; k < s.length; k += 2) {
+        const t = ((s[k] - ax) * bx + (s[k + 1] - ay) * by) / (l * l);
+        if (Math.abs((s[k] - ax) * by - (s[k + 1] - ay) * bx) / l > 1e-9 || t < -1e-9 || t > 1 + 1e-9) return p;
+      }
+      return { kind: "line", a: p.a, b: p.b };
+    });
+  }
+  function ellipsePieces(cx, cy, rx, ry) {
+    if (!(rx > 0 && ry > 0)) return [];
+    if (rx === ry) {
+      const a = pt(cx + rx, cy), b = pt(cx - rx, cy);
+      return [{ kind: "arc", a, b, bulge: 1 }, { kind: "arc", a: b, b: a, bulge: 1 }];
+    }
+    const s = makeSpline2(conicSpline(pt(cx, cy), pt(rx, 0), pt(0, ry), 0, 2 * Math.PI));
+    return s ? [s] : [];
+  }
+  function rectPieces(el) {
+    const x = num2(el.attrs.x), y = num2(el.attrs.y), w = num2(el.attrs.width), h = num2(el.attrs.height);
+    if (!(w > 0 && h > 0)) return [];
+    let rx = el.attrs.rx !== void 0 ? num2(el.attrs.rx) : NaN, ry = el.attrs.ry !== void 0 ? num2(el.attrs.ry) : NaN;
+    if (Number.isNaN(rx)) rx = Number.isNaN(ry) ? 0 : ry;
+    if (Number.isNaN(ry)) ry = rx;
+    rx = Math.min(Math.max(rx, 0), w / 2);
+    ry = Math.min(Math.max(ry, 0), h / 2);
+    if (!rx || !ry) {
+      const c = [pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)];
+      return c.map((a, k) => ({ kind: "line", a, b: c[(k + 1) % 4] }));
+    }
+    return pathPieces(`M${x + rx},${y}H${x + w - rx}A${rx},${ry} 0 0 1 ${x + w},${y + ry}V${y + h - ry}A${rx},${ry} 0 0 1 ${x + w - rx},${y + h}H${x + rx}A${rx},${ry} 0 0 1 ${x},${y + h - ry}V${y + ry}\
+A${rx},${ry} 0 0 1 ${x + rx},${y}Z`);
+  }
+  function readSvg(text) {
+    const doc = parseXml(text);
+    const svg2 = doc.children.find((e) => e.name === "svg" || e.name.endsWith(":svg"));
+    if (!svg2) throw new Error("This isn't an SVG: there is no <svg> element in it.");
+    const local = (e) => e.name.includes(":") ? e.name.slice(e.name.indexOf(":") + 1) : e.name;
+    const ids = /* @__PURE__ */ new Map();
+    const index = (e) => {
+      if (e.attrs.id) ids.set(e.attrs.id, e);
+      e.children.forEach(index);
+    };
+    index(svg2);
+    const vb = numbers(svg2.attrs.viewBox);
+    const width = lengthMm(svg2.attrs.width);
+    let units2;
+    let root = IDENTITY;
+    if (vb.length === 4 && vb[2] > 0) {
+      root = translate(-vb[0], -vb[1] - vb[3]);
+      units2 = width && width.unit !== "px" ? { label: "from the width", mmPerUnit: width.mm / vb[2], from: `width ${svg2.attrs.width} over a viewBox ${vb[2]} wide` } : width ? { label: "px", mmPerUnit: width.
+      mm / vb[2], from: `width ${svg2.attrs.width} (px, 96 to the inch) over a viewBox ${vb[2]} wide` } : { label: "px", mmPerUnit: null, from: "no width: one unit taken as a px (96 to the inch)?" };
+    } else {
+      units2 = width && width.unit !== "px" ? { label: "px", mmPerUnit: 25.4 / 96, from: "no viewBox: px, 96 to the inch" } : { label: "px", mmPerUnit: null, from: "no size given: one unit taken as a \
+px (96 to the inch)?" };
+      root = translate(0, -(lengthMm(svg2.attrs.height)?.mm ?? 0) / (25.4 / 96));
+    }
+    const drawn2 = [];
+    const skipped = {};
+    const skip = (what) => {
+      skipped[what] = (skipped[what] || 0) + 1;
+    };
+    const NOT_DRAWN = /* @__PURE__ */ new Set([
+      "defs",
+      "symbol",
+      "clipPath",
+      "mask",
+      "marker",
+      "pattern",
+      "linearGradient",
+      "radialGradient",
+      "filter",
+      "style",
+      "script",
+      "title",
+      "desc",
+      "metadata",
+      "namedview",
+      "foreignObject"
+    ]);
+    function walk(el, m, layer, stroke, depth, viaUse = false) {
+      const name = local(el);
+      if (NOT_DRAWN.has(name) && !(viaUse && name === "symbol")) return;
+      const style = styleOf(el);
+      if (style.display === "none" || style.visibility === "hidden") return;
+      if (style.stroke !== void 0) stroke = style.stroke;
+      if (el.attrs["inkscape:groupmode"] === "layer") layer = el.attrs["inkscape:label"] || el.attrs.id || layer;
+      const mat = multiply(m, parseTransform(el.attrs.transform));
+      const emit = (pieces2) => {
+        const l = layer || (stroke && stroke !== "none" ? `stroke ${stroke}` : "no layer");
+        for (const p of pieces2) drawn2.push({ piece: transformPiece(p, mat), layer: l });
+      };
+      const a = el.attrs;
+      switch (name) {
+        case "svg":
+        case "g":
+        case "a":
+        case "switch":
+        case "symbol":
+          for (const c of el.children) walk(c, name === "svg" && depth > 0 ? multiply(mat, translate(num2(a.x), num2(a.y))) : mat, layer, stroke, depth + 1);
+          return;
+        case "use": {
+          const ref = (a.href || a["xlink:href"] || "").replace(/^#/, "");
+          const target = ids.get(ref);
+          if (!target || depth > 32) {
+            skip("use without its target");
+            return;
+          }
+          walk(target, multiply(mat, translate(num2(a.x), num2(a.y))), layer, stroke, depth + 1, true);
+          return;
+        }
+        case "path":
+          emit(pathPieces(a.d || ""));
+          return;
+        case "rect":
+          emit(rectPieces(el));
+          return;
+        case "circle":
+          emit(ellipsePieces(num2(a.cx), num2(a.cy), num2(a.r), num2(a.r)));
+          return;
+        case "ellipse":
+          emit(ellipsePieces(num2(a.cx), num2(a.cy), num2(a.rx), num2(a.ry)));
+          return;
+        case "line":
+          emit(pathPieces(`M${num2(a.x1)},${num2(a.y1)}L${num2(a.x2)},${num2(a.y2)}`));
+          return;
+        case "polyline":
+        case "polygon": {
+          const v = numbers(a.points);
+          if (v.length < 4) return;
+          emit(pathPieces(`M${v.slice(0, 2 * Math.floor(v.length / 2)).join(" ")}${name === "polygon" ? "Z" : ""}`));
+          return;
+        }
+        default:
+          skip(name);
+      }
+    }
+    walk(svg2, multiply(scale(1, -1), root), "", "", 0);
+    const counts = /* @__PURE__ */ new Map();
+    for (const d of drawn2) counts.set(d.layer, (counts.get(d.layer) || 0) + 1);
+    const layers = [...counts].map(([name, pieces2]) => ({ name, pieces: pieces2, off: false }));
+    return { drawn: drawn2, layers, units: units2, skipped, problems: [] };
+  }
+
+  // src/drawing/index.ts
+  function kindOf(name, text) {
+    const ext = name.toLowerCase().split(".").pop();
+    if (ext === "dxf" || ext === "svg") return ext;
+    const head = text.slice(0, 2e3).trimStart();
+    if (/^0\s*\r?\n\s*SECTION/.test(head)) return "dxf";
+    if (head.startsWith("<") && /<svg[\s>]/.test(head)) return "svg";
+    return null;
+  }
+  var readDrawing = (text, kind) => kind === "dxf" ? readDxf(text) : readSvg(text);
+  var JOIN = 5e-3;
+  function layerRole(name) {
+    const n = name.trim().toLowerCase().replace(/[\s_]+/g, "-");
+    if (/^(cut-?)?(outside|outer|exterior|external|profile)(-?(cut|contour|profile|line))?$/.test(n)) return "outline";
+    if (/^(cut-?)?(inside|inner|interior|internal|holes?)(-?(cut|contour|profile|line))?$/.test(n)) return "hole";
+    if (/^(sheets?|sheet-?edges?|stock|material|border|no-?go|keep-?out)$/.test(n)) return "sheet";
+    return void 0;
+  }
+  function defaultOptions(d, kind) {
+    return {
+      mmPerUnit: d.units.mmPerUnit ?? (kind === "svg" ? 25.4 / 96 : 1),
+      layers: d.layers.filter((l) => !l.off && layerRole(l.name) !== "sheet").map((l) => l.name),
+      join: JOIN
+    };
+  }
+  function importDrawing(d, o) {
+    const layers = new Set(o.layers ?? d.layers.filter((l) => !l.off).map((l) => l.name));
+    const m = scale(o.mmPerUnit);
+    const drawn2 = d.drawn.filter((x) => layers.has(x.layer)).map((x) => ({ piece: transformPiece(x.piece, m), layer: x.layer, block: x.block }));
+    const c = chain(drawn2, o.join ?? JOIN);
+    const closed = c.contours.filter((k) => k.closed);
+    const open = c.contours.filter((k) => !k.closed);
+    let closedByLine = 0;
+    if (o.closeOpen) {
+      for (const k of open) {
+        const a = k.pieces[k.pieces.length - 1].b, b = k.pieces[0].a;
+        closed.push({ ...k, pieces: [...k.pieces, { kind: "line", a, b }], closed: true });
+        closedByLine++;
+      }
+    }
+    const s = shapes(closed.map((k) => {
+      const roles = new Set(k.layers.map(layerRole));
+      const role = roles.size === 1 ? [...roles][0] : void 0;
+      return { ...k, role: role === "outline" || role === "hole" ? role : void 0 };
+    }));
+    return {
+      shapes: s.shapes,
+      open: o.closeOpen ? [] : open,
+      closedByLine,
+      tiny: s.tiny,
+      crossing: s.crossing,
+      duplicates: c.duplicates,
+      branches: c.branches,
+      widestJoin: c.widestJoin
+    };
+  }
+
+  // src/drawing/zones.ts
+  var isSheetLayer = (name) => /^(sheets?|sheet-?edges?|stock|border|bed)$/.test(name.trim().toLowerCase().replace(/[\s_]+/g, "-"));
+  function zoneAt(pieces2, dx, dy) {
+    const boxes = pieces2.map(pieceBox);
+    const x0 = Math.min(...boxes.map((b) => b.x0)), y0 = Math.min(...boxes.map((b) => b.y0));
+    const x1 = Math.max(...boxes.map((b) => b.x1)), y1 = Math.max(...boxes.map((b) => b.y1));
+    return { outline: toLoop(pieces2.map((p) => transformPiece(p, translate(dx, dy)))), box: { x: x0 + dx, y: y0 + dy, width: x1 - x0, height: y1 - y0 } };
+  }
+  function zonesFromDrawing(name, text, sheetSize) {
+    const kind = kindOf(name, text);
+    if (!kind) throw new Error("It isn't a DXF or SVG drawing.");
+    const d = readDrawing(text, kind);
+    const o = defaultOptions(d, kind);
+    const shown = d.layers.filter((l) => !l.off).map((l) => l.name);
+    const sheetLayers = shown.filter(isSheetLayer);
+    const sheet = sheetLayers.length ? importDrawing(d, { ...o, layers: sheetLayers }).shapes.sort((a, b) => b.area - a.area)[0] : void 0;
+    const { shapes: shapes2, open } = importDrawing(d, { ...o, layers: shown.filter((l) => !isSheetLayer(l)) });
+    const near = (a, b) => Math.abs(a - b) < 0.5;
+    const frame = sheet ? void 0 : shapes2.find((s) => near(s.w, sheetSize.width) && near(s.h, sheetSize.height));
+    const from = sheet?.at ?? frame?.at ?? { x: 0, y: 0 };
+    const zones = shapes2.flatMap((s) => {
+      const dx = s.at.x - from.x, dy = s.at.y - from.y;
+      return (s === frame ? s.holes : [s.outline]).map((loop) => zoneAt(loop, dx, dy));
+    });
+    if (!zones.length) throw new Error(`It has no closed shapes${sheet || frame ? " besides the sheet" : ""}.`);
+    return { zones, origin: sheet || frame ? "sheet" : "drawing", open: open.length };
+  }
+
   // src/sheets.js
   var SHEET_FORMAT = "nest-sheet 1";
   var MAX_SHEETS = 20;
@@ -13343,25 +14750,25 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   var KINDS = { strip: "Side strip", rectangle: "Rectangle", circle: "Circle" };
   var SIDES = { right: "Right", left: "Left", top: "Top", bottom: "Bottom" };
   var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-  var inside = (v, { min, max }) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+  var inside2 = (v, { min, max }) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
   var own = (o, k) => typeof k === "string" && Object.hasOwn(o, k);
   var PLACE = { min: -ZONE.max, max: ZONE.max };
   function readZone(z) {
     if (!isObject(z) || !own(KINDS, z.kind)) return "its kind isn't strip, rectangle or circle";
     if (z.kind === "strip") {
       if (!own(SIDES, z.side)) return "its side isn't left, right, top or bottom";
-      return inside(z.depth, ZONE) ? { kind: "strip", side: z.side, depth: z.depth } : "its depth isn't right";
+      return inside2(z.depth, ZONE) ? { kind: "strip", side: z.side, depth: z.depth } : "its depth isn't right";
     }
-    if (!inside(z.x, PLACE) || !inside(z.y, PLACE)) return "its place (x, y) isn't right";
+    if (!inside2(z.x, PLACE) || !inside2(z.y, PLACE)) return "its place (x, y) isn't right";
     const zone = { kind: z.kind, x: z.x, y: z.y };
     for (const k of z.kind === "circle" ? ["diameter"] : ["width", "height"]) {
-      if (!inside(z[k], ZONE)) return `its ${k} isn't right`;
+      if (!inside2(z[k], ZONE)) return `its ${k} isn't right`;
       zone[k] = z[k];
     }
     if (z.repeat !== void 0) {
       const r = z.repeat;
-      if (!isObject(r) || !Number.isInteger(r.count) || !inside(r.count, REPEAT)) return `its repeat count isn't ${REPEAT.min} to ${REPEAT.max}`;
-      if (!inside(r.stepX, PLACE) || !inside(r.stepY, PLACE)) return "its repeat steps aren't right";
+      if (!isObject(r) || !Number.isInteger(r.count) || !inside2(r.count, REPEAT)) return `its repeat count isn't ${REPEAT.min} to ${REPEAT.max}`;
+      if (!inside2(r.stepX, PLACE) || !inside2(r.stepY, PLACE)) return "its repeat steps aren't right";
       zone.repeat = { count: r.count, stepX: r.stepX, stepY: r.stepY };
     }
     return zone;
@@ -13375,7 +14782,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (!isObject(v) || v.format !== SHEET_FORMAT) return { problem: "It isn't a sheet of this version of Nest." };
     const name = typeof v.name === "string" ? v.name.trim() : "";
     if (!name || name.length > NAME_MAX) return { problem: `Give it a name of at most ${NAME_MAX} characters.` };
-    if (!inside(v.width, SIDE) || !inside(v.height, SIDE)) return { problem: `Its width and height have to be ${SIDE.min} to ${SIDE.max} mm.` };
+    if (!inside2(v.width, SIDE) || !inside2(v.height, SIDE)) return { problem: `Its width and height have to be ${SIDE.min} to ${SIDE.max} mm.` };
     const list = v.zones ?? [];
     if (!Array.isArray(list)) return { problem: "Its no-go zones aren't a list." };
     if (list.length > MAX_ZONES) return { problem: `It has more than ${MAX_ZONES} no-go zones.` };
@@ -13387,7 +14794,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     const own2 = {};
     for (const [key, range, what] of [["margin", MARGIN, "margin"], ["spacing", SPACING, "part gap"]]) {
       if (v[key] === void 0) continue;
-      if (!inside(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
+      if (!inside2(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
       own2[key] = v[key];
     }
     for (const [key, what] of [["partsInHoles", "parts in holes"], ["commonLine", "common-line cutting"]]) {
@@ -13396,7 +14803,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       own2[key] = v[key];
     }
     if (own2.commonLine && v.kerf !== void 0) {
-      if (!inside(v.kerf, KERF)) return { problem: `Its kerf has to be ${KERF.min} to ${KERF.max} mm.` };
+      if (!inside2(v.kerf, KERF)) return { problem: `Its kerf has to be ${KERF.min} to ${KERF.max} mm.` };
       own2.kerf = v.kerf;
     }
     return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones, ...own2 } };
@@ -13515,10 +14922,10 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   });
   var exportedZones = (zones) => Object.values(stripsOf(zones)).filter((d) => d > 0).length + zones.reduce((n, z) => n + (z.kind === "strip" ? 0 : z.repeat?.count ?? 1), 0);
   function sheetDrawing({ width: W2, height: H, zones }, chosen = -1) {
-    const shapes = [{ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, scale: true }];
+    const shapes2 = [{ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, scale: true }];
     zones.forEach((z, i) => {
       const look = { fill: i === chosen ? "accent" : "text", fillOpacity: i === chosen ? 0.45 : 0.2, id: `zone${i}`, label: zoneName(z, i) };
-      const rect2 = (x, y, w, h) => shapes.push({ kind: "polygon", points: [x, y, x + w, y, x + w, y + h, x, y + h], ...look });
+      const rect2 = (x, y, w, h) => shapes2.push({ kind: "polygon", points: [x, y, x + w, y, x + w, y + h, x, y + h], ...look });
       if (z.kind === "strip") {
         const d = z.depth;
         if (z.side === "left") rect2(0, 0, d, H);
@@ -13533,11 +14940,11 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         else {
           const r = z.diameter / 2, points = [];
           for (let a = 0; a < 24; a++) points.push(x + r * Math.cos(a * Math.PI / 12), y + r * Math.sin(a * Math.PI / 12));
-          shapes.push({ kind: "polygon", points, ...look });
+          shapes2.push({ kind: "polygon", points, ...look });
         }
       }
     });
-    return { shapes, view: [-0.03 * W2, -0.03 * W2, 1.06 * W2, H + 0.06 * W2], height: 260 };
+    return { shapes: shapes2, view: [-0.03 * W2, -0.03 * W2, 1.06 * W2, H + 0.06 * W2], height: 260 };
   }
   var short = (v) => String(Number(v.toFixed(1)));
   var zoneName = (z, i) => `${i + 1}. ${z.kind === "strip" ? `${SIDES[z.side]} side strip` : KINDS[z.kind]}${z.repeat ? `, ${short(z.repeat.count)} in a row` : ""}`;
@@ -13610,6 +15017,40 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       first ??= put.sheet;
     }
     return { items, sheet: first };
+  }
+  function zonesOfDrawing(name, text, { width: W2, height: H }) {
+    let drawn2;
+    try {
+      drawn2 = zonesFromDrawing(name, text, { width: W2, height: H });
+    } catch (e) {
+      return { problem: String(e?.message ?? e) };
+    }
+    const zones = [];
+    let boxes = 0, outside = 0;
+    for (const { outline, box: b } of drawn2.zones) {
+      if (b.x >= W2 || b.y >= H || b.x + b.width <= 0 || b.y + b.height <= 0) {
+        outside++;
+        continue;
+      }
+      let zone = zoneOf({ outline }, W2, H, 0);
+      if (typeof zone === "string") {
+        const [x0, y0, x1, y1] = [b.x, b.y, b.x + Math.max(b.width, ZONE.min), b.y + Math.max(b.height, ZONE.min)];
+        zone = zoneOf({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] }, W2, H, 0);
+        boxes++;
+      }
+      zones.push(zone);
+    }
+    const some = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+    if (!zones.length) return { problem: `Its shapes are all outside the sheet, measured from ${drawn2.origin === "sheet" ? "the sheet's corner" : "the drawing's origin"}.` };
+    return {
+      zones,
+      said: [
+        `Added "${name}": ${some(zones.length, "zone")}, from ${drawn2.origin === "sheet" ? "the corner of its sheet" : "the drawing's origin"}.`,
+        boxes ? `${some(boxes, "shape")} taken as a whole rectangle.` : "",
+        outside ? `${some(outside, "shape")} outside the sheet left out.` : "",
+        drawn2.open ? `${some(drawn2.open, "open shape")} left out: a zone has to be closed.` : ""
+      ].filter(Boolean).join("\n")
+    };
   }
   function withoutJobs(stored) {
     let items = Array.isArray(stored) ? stored : [], changed = false;
@@ -13766,9 +15207,12 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
           return redraw();
         }
       },
-      { id: "open", label: "Upload a sheet or job\u2026", disabled: saving, onClick: (v) => upload(v) }
+      { id: "drawing", label: "From a drawing\u2026", disabled: draft.zones.length >= MAX_ZONES, onClick: (v) => fromDrawing(v) }
     ];
-    const titleButtons = [{ id: "files", label: "\u2699", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }];
+    const titleButtons = [
+      { id: "open", label: "\u21E7", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
+      { id: "files", label: "\u2699", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }
+    ];
     const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = null });
     const draw = () => panel?.update(spec2());
     const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
@@ -13901,6 +15345,22 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         said = `Couldn't add it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
       } finally {
         saving = false;
+      }
+      return draw();
+    }
+    async function fromDrawing(v) {
+      take(v);
+      const to = draft;
+      const file = await api.files.pick({ accept: ".dxf,.svg" });
+      if (!file) return;
+      if (draft !== to) return;
+      const { zones, said: text, problem } = zonesOfDrawing(file.name, file.data, draft);
+      if (problem) said = `"${file.name}" wasn't added. ${problem}`;
+      else if (draft.zones.length + zones.length > MAX_ZONES) said = `"${file.name}" wasn't added. It has ${zones.length} zones, and a sheet can have ${MAX_ZONES}.`;
+      else {
+        zone = draft.zones.length;
+        draft.zones.push(...zones);
+        said = text;
       }
       return draw();
     }
@@ -14043,19 +15503,19 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     }
     const { width: W2, height: H, margin: M } = data.settings.sheet;
     const count2 = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
-    const shapes = [];
+    const shapes2 = [];
     const flat = (pts) => pts.map(round);
     const inUnits = { scale: true };
     for (let page = 0; page < count2; page++) {
-      shapes.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
-      shapes.push({ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, ...inUnits, page });
-      shapes.push({ kind: "rect", x: M, y: M, w: Math.max(0, W2 - 2 * M), h: Math.max(0, H - 2 * M), stroke: "line", dashed: 6, ...inUnits, page });
+      shapes2.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
+      shapes2.push({ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, ...inUnits, page });
+      shapes2.push({ kind: "rect", x: M, y: M, w: Math.max(0, W2 - 2 * M), h: Math.max(0, H - 2 * M), stroke: "line", dashed: 6, ...inUnits, page });
       const [zone, ...more] = zoneLoops(data, page).map((loop) => flat(loop.flatMap((p) => [p.x, p.y])));
-      if (zone) shapes.push({ kind: "polygon", points: zone, holes: more, fill: "text", fillOpacity: 0.15, label: "No-go zone", page });
+      if (zone) shapes2.push({ kind: "polygon", points: zone, holes: more, fill: "text", fillOpacity: 0.15, label: "No-go zone", page });
     }
     const kinds = new Map(data.parts.map((p, i) => [p.id, i % COLOURS.length]));
     for (const { c, outline, holes } of outlinesOf(placed, maxPoints)) {
-      shapes.push({
+      shapes2.push({
         kind: "polygon",
         points: flat(outline),
         holes: holes.map(flat),
@@ -14071,12 +15531,12 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       const id = String(c.id);
       const size = Math.min(24, (y1 - y0) * 0.3, (x1 - x0) * 1.6 / Math.max(id.length, 1));
       if (size >= 9)
-        shapes.push({ kind: "text", x: round((x0 + x1) / 2), y: round((y0 + y1) / 2 + size * (MIDDLE - 0.35)), text: id, size: round(size), page: c.sheet });
+        shapes2.push({ kind: "text", x: round((x0 + x1) / 2), y: round((y0 + y1) / 2 + size * (MIDDLE - 0.35)), text: id, size: round(size), page: c.sheet });
     }
-    const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5e3 - shapes.length);
+    const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5e3 - shapes2.length);
     for (const { sheet, path } of cuts)
-      shapes.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
-    return { shapes, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE + H + 8]), zoom: false };
+      shapes2.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
+    return { shapes: shapes2, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE + H + 8]), zoom: false };
   }
   var round = (v) => Math.round(v * 100) / 100;
 
@@ -14096,9 +15556,9 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   function packWorker() {
     (() => {
       var __defProp = Object.defineProperty;
-      var __export = (target, all) => {
-        for (var name in all)
-          __defProp(target, name, { get: all[name], enumerable: true });
+      var __export = (target, all2) => {
+        for (var name in all2)
+          __defProp(target, name, { get: all2[name], enumerable: true });
       };
       function fill_json(request2) {
         let deferred3_0;
@@ -17838,24 +19298,24 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             }
           },
           // returns the rectangular bounding box of the given polygon
-          getPolygonBounds: function(polygon) {
-            if (!polygon || polygon.length < 3) {
+          getPolygonBounds: function(polygon2) {
+            if (!polygon2 || polygon2.length < 3) {
               return null;
             }
-            var xmin = polygon[0].x;
-            var xmax = polygon[0].x;
-            var ymin = polygon[0].y;
-            var ymax = polygon[0].y;
-            for (var i = 1; i < polygon.length; i++) {
-              if (polygon[i].x > xmax) {
-                xmax = polygon[i].x;
-              } else if (polygon[i].x < xmin) {
-                xmin = polygon[i].x;
+            var xmin = polygon2[0].x;
+            var xmax = polygon2[0].x;
+            var ymin = polygon2[0].y;
+            var ymax = polygon2[0].y;
+            for (var i = 1; i < polygon2.length; i++) {
+              if (polygon2[i].x > xmax) {
+                xmax = polygon2[i].x;
+              } else if (polygon2[i].x < xmin) {
+                xmin = polygon2[i].x;
               }
-              if (polygon[i].y > ymax) {
-                ymax = polygon[i].y;
-              } else if (polygon[i].y < ymin) {
-                ymin = polygon[i].y;
+              if (polygon2[i].y > ymax) {
+                ymax = polygon2[i].y;
+              } else if (polygon2[i].y < ymin) {
+                ymin = polygon2[i].y;
               }
             }
             return {
@@ -17866,18 +19326,18 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             };
           },
           // return true if point is in the polygon, false if outside, and null if exactly on a point or edge
-          pointInPolygon: function(point, polygon) {
-            if (!polygon || polygon.length < 3) {
+          pointInPolygon: function(point, polygon2) {
+            if (!polygon2 || polygon2.length < 3) {
               return null;
             }
             var inside22 = false;
-            var offsetx = polygon.offsetx || 0;
-            var offsety = polygon.offsety || 0;
-            for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-              var xi = polygon[i].x + offsetx;
-              var yi = polygon[i].y + offsety;
-              var xj = polygon[j].x + offsetx;
-              var yj = polygon[j].y + offsety;
+            var offsetx = polygon2.offsetx || 0;
+            var offsety = polygon2.offsety || 0;
+            for (var i = 0, j = polygon2.length - 1; i < polygon2.length; j = i++) {
+              var xi = polygon2[i].x + offsetx;
+              var yi = polygon2[i].y + offsety;
+              var xj = polygon2[j].x + offsetx;
+              var yj = polygon2[j].y + offsety;
               if (_almostEqual(xi, point.x) && _almostEqual(yi, point.y)) {
                 return null;
               }
@@ -17894,11 +19354,11 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           },
           // returns the area of the polygon, assuming no self-intersections
           // a negative area indicates counter-clockwise winding direction
-          polygonArea: function(polygon) {
+          polygonArea: function(polygon2) {
             var area22 = 0;
             var i, j;
-            for (i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-              area22 += (polygon[j].x + polygon[i].x) * (polygon[j].y - polygon[i].y);
+            for (i = 0, j = polygon2.length - 1; i < polygon2.length; j = i++) {
+              area22 += (polygon2[j].x + polygon2[i].x) * (polygon2[j].y - polygon2[i].y);
             }
             return 0.5 * area22;
           },
@@ -17985,8 +19445,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           // returns a continuous polyline representing the normal-most edge of the given polygon
           // eg. a normal vector of [-1, 0] will return the left-most edge of the polygon
           // this is essentially algo 8 in [1], generalized for any vector direction
-          polygonEdge: function(polygon, normal) {
-            if (!polygon || polygon.length < 3) {
+          polygonEdge: function(polygon2, normal) {
+            if (!polygon2 || polygon2.length < 3) {
               return null;
             }
             normal = _normalizeVector(normal);
@@ -17997,8 +19457,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var min = null;
             var max = null;
             var dotproduct = [];
-            for (var i = 0; i < polygon.length; i++) {
-              var dot2 = polygon[i].x * direction22.x + polygon[i].y * direction22.y;
+            for (var i = 0; i < polygon2.length; i++) {
+              var dot2 = polygon2[i].x * direction22.x + polygon2[i].y * direction22.y;
               dotproduct.push(dot2);
               if (min === null || dot2 < min) {
                 min = dot2;
@@ -18011,15 +19471,15 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var indexmax = 0;
             var normalmin = null;
             var normalmax = null;
-            for (i = 0; i < polygon.length; i++) {
+            for (i = 0; i < polygon2.length; i++) {
               if (_almostEqual(dotproduct[i], min)) {
-                var dot2 = polygon[i].x * normal.x + polygon[i].y * normal.y;
+                var dot2 = polygon2[i].x * normal.x + polygon2[i].y * normal.y;
                 if (normalmin === null || dot2 > normalmin) {
                   normalmin = dot2;
                   indexmin = i;
                 }
               } else if (_almostEqual(dotproduct[i], max)) {
-                var dot2 = polygon[i].x * normal.x + polygon[i].y * normal.y;
+                var dot2 = polygon2[i].x * normal.x + polygon2[i].y * normal.y;
                 if (normalmax === null || dot2 > normalmax) {
                   normalmax = dot2;
                   indexmax = i;
@@ -18029,14 +19489,14 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var indexleft = indexmin - 1;
             var indexright = indexmin + 1;
             if (indexleft < 0) {
-              indexleft = polygon.length - 1;
+              indexleft = polygon2.length - 1;
             }
-            if (indexright >= polygon.length) {
+            if (indexright >= polygon2.length) {
               indexright = 0;
             }
-            var minvertex = polygon[indexmin];
-            var left = polygon[indexleft];
-            var right = polygon[indexright];
+            var minvertex = polygon2[indexmin];
+            var left = polygon2[indexleft];
+            var right = polygon2[indexright];
             var leftvector = {
               x: left.x - minvertex.x,
               y: left.y - minvertex.y
@@ -18074,13 +19534,13 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             var edge = [];
             var count2 = 0;
             i = indexmin;
-            while (count2 < polygon.length) {
-              if (i >= polygon.length) {
+            while (count2 < polygon2.length) {
+              if (i >= polygon2.length) {
                 i = 0;
               } else if (i < 0) {
-                i = polygon.length - 1;
+                i = polygon2.length - 1;
               }
-              edge.push(polygon[i]);
+              edge.push(polygon2[i]);
               if (i == indexmax) {
                 break;
               }
@@ -18198,15 +19658,15 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             if (ABmax < EFmin || ABmin > EFmax) {
               return null;
             }
-            var overlap2;
+            var overlap22;
             if (ABmax > EFmax && ABmin < EFmin || EFmax > ABmax && EFmin < ABmin) {
-              overlap2 = 1;
+              overlap22 = 1;
             } else {
               var minMax = Math.min(ABmax, EFmax);
               var maxMin = Math.max(ABmin, EFmin);
               var maxMax = Math.max(ABmax, EFmax);
               var minMin = Math.min(ABmin, EFmin);
-              overlap2 = (minMax - maxMin) / (maxMax - minMin);
+              overlap22 = (minMax - maxMin) / (maxMax - minMin);
             }
             var crossABE = (E.y - A.y) * (B.x - A.x) - (E.x - A.x) * (B.y - A.y);
             var crossABF = (F.y - A.y) * (B.x - A.x) - (F.x - A.x) * (B.y - A.y);
@@ -18239,7 +19699,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(A, E, F, reverse);
               if (d !== null && _almostEqual(d, 0)) {
                 var dB = this.pointDistance(B, E, F, reverse, true);
-                if (dB < 0 || _almostEqual(dB * overlap2, 0)) {
+                if (dB < 0 || _almostEqual(dB * overlap22, 0)) {
                   d = null;
                 }
               }
@@ -18255,7 +19715,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(B, E, F, reverse);
               if (d !== null && _almostEqual(d, 0)) {
                 var dA = this.pointDistance(A, E, F, reverse, true);
-                if (dA < 0 || _almostEqual(dA * overlap2, 0)) {
+                if (dA < 0 || _almostEqual(dA * overlap22, 0)) {
                   d = null;
                 }
               }
@@ -18267,7 +19727,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(E, A, B, direction22);
               if (d !== null && _almostEqual(d, 0)) {
                 var dF = this.pointDistance(F, A, B, direction22, true);
-                if (dF < 0 || _almostEqual(dF * overlap2, 0)) {
+                if (dF < 0 || _almostEqual(dF * overlap22, 0)) {
                   d = null;
                 }
               }
@@ -18279,7 +19739,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               var d = this.pointDistance(F, A, B, direction22);
               if (d !== null && _almostEqual(d, 0)) {
                 var dE = this.pointDistance(E, A, B, direction22, true);
-                if (dE < 0 || _almostEqual(dE * overlap2, 0)) {
+                if (dE < 0 || _almostEqual(dE * overlap22, 0)) {
                   d = null;
                 }
               }
@@ -18669,7 +20129,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                     });
                   }
                 }
-                var translate = null;
+                var translate2 = null;
                 var maxd = 0;
                 for (i = 0; i < vectors.length; i++) {
                   if (vectors[i].x == 0 && vectors[i].y == 0) {
@@ -18692,24 +20152,24 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                   }
                   if (d !== null && d > maxd) {
                     maxd = d;
-                    translate = vectors[i];
+                    translate2 = vectors[i];
                   }
                 }
-                if (translate === null || _almostEqual(maxd, 0)) {
+                if (translate2 === null || _almostEqual(maxd, 0)) {
                   NFP = null;
                   break;
                 }
-                translate.start.marked = true;
-                translate.end.marked = true;
-                prevvector = translate;
-                var vlength2 = translate.x * translate.x + translate.y * translate.y;
+                translate2.start.marked = true;
+                translate2.end.marked = true;
+                prevvector = translate2;
+                var vlength2 = translate2.x * translate2.x + translate2.y * translate2.y;
                 if (maxd * maxd < vlength2 && !_almostEqual(maxd * maxd, vlength2)) {
-                  var scale = Math.sqrt(maxd * maxd / vlength2);
-                  translate.x *= scale;
-                  translate.y *= scale;
+                  var scale2 = Math.sqrt(maxd * maxd / vlength2);
+                  translate2.x *= scale2;
+                  translate2.y *= scale2;
                 }
-                referencex += translate.x;
-                referencey += translate.y;
+                referencex += translate2.x;
+                referencey += translate2.y;
                 if (_almostEqual(referencex, startx) && _almostEqual(referencey, starty)) {
                   break;
                 }
@@ -18728,8 +20188,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                   x: referencex,
                   y: referencey
                 });
-                B.offsetx += translate.x;
-                B.offsety += translate.y;
+                B.offsetx += translate2.x;
+                B.offsety += translate2.y;
                 counter++;
               }
               if (NFP && NFP.length > 0) {
@@ -18867,12 +20327,12 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             }
             return C;
           },
-          rotatePolygon: function(polygon, angle) {
+          rotatePolygon: function(polygon2, angle) {
             var rotated = [];
             angle = angle * Math.PI / 180;
-            for (var i = 0; i < polygon.length; i++) {
-              var x = polygon[i].x;
-              var y = polygon[i].y;
+            for (var i = 0; i < polygon2.length; i++) {
+              var x = polygon2[i].x;
+              var y = polygon2[i].y;
               var x1 = x * Math.cos(angle) - y * Math.sin(angle);
               var y1 = x * Math.sin(angle) + y * Math.cos(angle);
               rotated.push({ x: x1, y: y1 });
@@ -18982,40 +20442,40 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       var self42 = {};
       var window32 = void 0;
-      function toClipperCoordinates2(polygon) {
+      function toClipperCoordinates2(polygon2) {
         var clone = [];
-        for (var i = 0; i < polygon.length; i++) {
+        for (var i = 0; i < polygon2.length; i++) {
           clone.push({
-            X: polygon[i].x,
-            Y: polygon[i].y
+            X: polygon2[i].x,
+            Y: polygon2[i].y
           });
         }
         return clone;
       }
-      function toNestCoordinates2(polygon, scale) {
+      function toNestCoordinates2(polygon2, scale2) {
         var clone = [];
-        for (var i = 0; i < polygon.length; i++) {
+        for (var i = 0; i < polygon2.length; i++) {
           clone.push({
-            x: polygon[i].X / scale,
-            y: polygon[i].Y / scale
+            x: polygon2[i].X / scale2,
+            y: polygon2[i].Y / scale2
           });
         }
         return clone;
       }
-      function rotatePolygon2(polygon, degrees) {
+      function rotatePolygon2(polygon2, degrees) {
         var rotated = [];
         var angle = degrees * Math.PI / 180;
-        for (var i = 0; i < polygon.length; i++) {
-          var x = polygon[i].x;
-          var y = polygon[i].y;
+        for (var i = 0; i < polygon2.length; i++) {
+          var x = polygon2[i].x;
+          var y = polygon2[i].y;
           var x1 = x * Math.cos(angle) - y * Math.sin(angle);
           var y1 = x * Math.sin(angle) + y * Math.cos(angle);
           rotated.push({ x: x1, y: y1 });
         }
-        if (polygon.children && polygon.children.length > 0) {
+        if (polygon2.children && polygon2.children.length > 0) {
           rotated.children = [];
-          for (var j = 0; j < polygon.children.length; j++) {
-            rotated.children.push(rotatePolygon2(polygon.children[j], degrees));
+          for (var j = 0; j < polygon2.children.length; j++) {
+            rotated.children.push(rotatePolygon2(polygon2.children[j], degrees));
           }
         }
         return rotated;
@@ -19211,7 +20671,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       var DENSE2 = 1e-3;
       var isNum2 = (v) => typeof v === "number" && Number.isFinite(v);
       var norm2 = (a) => (a % 360 + 360) % 360;
-      function makeSpline2(e) {
+      function makeSpline3(e) {
         const p = e.degree, U = e.knots, n = e.points.length / 2;
         const w = e.weights || null;
         const P = [];
@@ -19304,7 +20764,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           const next = entries[(i + 1) % entries.length];
           const q = { x: next.x, y: next.y };
           if (e.edge === 0) return { p, q };
-          const curve = isNum2(e.edge) ? makeArc2(p, q, e.edge) : makeSpline2(e.edge);
+          const curve = isNum2(e.edge) ? makeArc2(p, q, e.edge) : makeSpline3(e.edge);
           if (curve.kind === "spline") {
             const s = curve.point(curve.a, curve.spans[0].k), t = curve.point(curve.b, curve.spans[curve.spans.length - 1].k);
             if (Math.hypot(s.x - p.x, s.y - p.y) > SPLINE_END_TOL2 || Math.hypot(t.x - q.x, t.y - q.y) > SPLINE_END_TOL2) {
@@ -19316,9 +20776,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       function trueArea2(pieces22) {
         let a = 0, last = null;
-        const add2 = (pt) => {
-          if (last) a += (last.x * pt.y - pt.x * last.y) / 2;
-          last = pt;
+        const add2 = (pt2) => {
+          if (last) a += (last.x * pt2.y - pt2.x * last.y) / 2;
+          last = pt2;
         };
         for (const piece of pieces22) {
           add2(piece.p);
@@ -19355,9 +20815,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         return l > 0 ? { x: v.x / l, y: v.y / l } : null;
       };
       var sub2 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
-      function lineDist2(pt, a, b) {
+      function lineDist2(pt2, a, b) {
         const d = sub2(b, a), l = Math.hypot(d.x, d.y);
-        return l > 0 ? Math.abs(cross2(d, sub2(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
+        return l > 0 ? Math.abs(cross2(d, sub2(pt2, a))) / l : Math.hypot(pt2.x - a.x, pt2.y - a.y);
       }
       function direction2(curve, u, k, s) {
         const t = unit2(curve.tangent(u, k));
@@ -19424,7 +20884,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           const pts = [];
           flattenCurve2(piece.curve, tol, pts);
           out.push({ x: piece.p.x, y: piece.p.y, b: 0 });
-          for (const pt of pts) out.push({ x: pt.x, y: pt.y, b: 0 });
+          for (const pt2 of pts) out.push({ x: pt2.x, y: pt2.y, b: 0 });
         }
         return out;
       }
@@ -19543,7 +21003,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         return out;
       }
       function region2(data, sheet, by, box2) {
-        let all = [];
+        let all2 = [];
         for (const z of zonesOn2(data, sheet)) {
           const loops = partLoops2(z, "coarse");
           const own2 = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
@@ -19553,9 +21013,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             o.AddPaths(own2, JoinType2.jtMiter, EndType2.etClosedPolygon);
             o.Execute(grown, by * S2);
           }
-          all = all.concat(by > 0 ? grown : own2);
+          all2 = all2.concat(by > 0 ? grown : own2);
         }
-        return all.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all), [rect2(...box2)]) : [];
+        return all2.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all2), [rect2(...box2)]) : [];
       }
       var areaOf = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S2 * S2);
       var areas = /* @__PURE__ */ new WeakMap();
@@ -19576,9 +21036,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const { width, height, margin } = data.settings.sheet;
         const m = margin - reach + GAP;
         const of = (sheet) => {
-          const all = region2(data, sheet, by, [m, m, width - m, height - m]);
-          const inside22 = all.length ? clip2(ClipType2.ctIntersection, all, [rect2(margin, margin, width - margin, height - margin)]) : [];
-          return { pieces: simplePieces(all, tile), area: areaOf(inside22) };
+          const all2 = region2(data, sheet, by, [m, m, width - m, height - m]);
+          const inside22 = all2.length ? clip2(ClipType2.ctIntersection, all2, [rect2(margin, margin, width - margin, height - margin)]) : [];
+          return { pieces: simplePieces(all2, tile), area: areaOf(inside22) };
         };
         const from = sameFrom2(data), out = [];
         for (let s = 0; s < from; s++) out.push({ sheet: s, ...of(s) });
@@ -19591,7 +21051,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const walk = (some, depth) => {
           for (const { outer, holes } of withHoles(some)) {
             if (Math.abs(ClipperLib2.Clipper.Area(outer)) < 0.01 * S2 * S2) continue;
-            const b = boxOf(outer), w = b.x1 - b.x0, h = b.y1 - b.y0;
+            const b = boxOf2(outer), w = b.x1 - b.x0, h = b.y1 - b.y0;
             const big = Math.max(w, h) > tile * S2;
             if (!holes.length && !big || depth > 24) {
               if (holes.length) throw new Error("nest-pack: a no-go zone has too many holes");
@@ -19599,10 +21059,10 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               continue;
             }
             const along = w >= h ? "X" : "Y";
-            const hole = holes[0] && boxOf(holes[0]);
+            const hole = holes[0] && boxOf2(holes[0]);
             const at2 = big ? along === "X" ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2 : along === "X" ? (hole.x0 + hole.x1) / 2 : (hole.y0 + hole.y1) / 2;
-            const half = GAP / 2 * S2, all = [outer, ...holes];
-            const side = (x0, y0, x1, y1) => clip2(ClipType2.ctIntersection, all, [[{ X: x0, Y: y0 }, { X: x1, Y: y0 }, { X: x1, Y: y1 }, { X: x0, Y: y1 }].map((p) => ({ X: Math.round(p.X), Y: Math.round(
+            const half = GAP / 2 * S2, all2 = [outer, ...holes];
+            const side = (x0, y0, x1, y1) => clip2(ClipType2.ctIntersection, all2, [[{ X: x0, Y: y0 }, { X: x1, Y: y0 }, { X: x1, Y: y1 }, { X: x0, Y: y1 }].map((p) => ({ X: Math.round(p.X), Y: Math.round(
             p.Y) }))]);
             if (along === "X") {
               walk(side(b.x0 - S2, b.y0 - S2, at2 - half, b.y1 + S2), depth + 1);
@@ -19616,7 +21076,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         walk(paths, 0);
         return out;
       }
-      var boxOf = (path) => {
+      var boxOf2 = (path) => {
         const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
         for (const p of path) {
           b.x0 = Math.min(b.x0, p.X);
@@ -19650,14 +21110,14 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       var mul = (a, s) => ({ x: a.x * s, y: a.y * s });
       var dot = (a, b) => a.x * b.x + a.y * b.y;
       var cross22 = (a, b) => a.x * b.y - a.y * b.x;
-      var dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      var dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
       function signedArea(loop) {
         let s = 0;
         for (let i = 0; i < loop.length; i++) {
           const p = loop[i], q = loop[(i + 1) % loop.length];
           s += p.x * q.y - q.x * p.y;
           if (p.b) {
-            const sweep = 4 * Math.atan(p.b), c = dist(p, q), r = c / (2 * Math.abs(Math.sin(sweep / 2)));
+            const sweep = 4 * Math.atan(p.b), c = dist2(p, q), r = c / (2 * Math.abs(Math.sin(sweep / 2)));
             s += Math.sign(sweep) * r * r * (Math.abs(sweep) - Math.sin(Math.abs(sweep)));
           }
         }
@@ -19665,7 +21125,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       function pieceLengths(loop) {
         return loop.map((p, i) => {
-          const q = loop[(i + 1) % loop.length], c = dist(p, q);
+          const q = loop[(i + 1) % loop.length], c = dist2(p, q);
           if (!p.b) return c;
           const sweep = Math.abs(4 * Math.atan(p.b));
           return sweep * c / (2 * Math.sin(sweep / 2));
@@ -19681,7 +21141,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             const u = mul(sub22(q, p), 1 / len), n = mul({ x: u.y, y: -u.x }, sign);
             const e = { owner, a: add(p, mul(n, half)), b: add(q, mul(n, half)), u, n, length: len, from };
             const last = edges[edges.length - 1];
-            if (last && dist(last.b, e.a) < EPS && Math.abs(cross22(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
+            if (last && dist2(last.b, e.a) < EPS && Math.abs(cross22(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
               last.b = e.b;
               last.length += len;
             } else edges.push(e);
@@ -19690,7 +21150,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         if (edges.length > 1) {
           const first = edges[0], last = edges[edges.length - 1];
-          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist(last.b, first.a) < EPS && Math.abs(cross22(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
+          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist2(last.b, first.a) < EPS && Math.abs(cross22(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
             edges.shift();
             last.b = first.b;
             last.length += first.length;
@@ -19727,9 +21187,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         return out;
       }
       function chains(lines) {
-        lines = lines.filter(([p, q]) => dist(p, q) > EPS).map(([p, q]) => [p, q]);
+        lines = lines.filter(([p, q]) => dist2(p, q) > EPS).map(([p, q]) => [p, q]);
         const join = (a, b) => {
-          const len = dist(a[0], a[1]), u = mul(sub22(a[1], a[0]), 1 / len);
+          const len = dist2(a[0], a[1]), u = mul(sub22(a[1], a[0]), 1 / len);
           if (Math.abs(cross22(sub22(b[0], a[0]), u)) > EPS || Math.abs(cross22(sub22(b[1], a[0]), u)) > EPS) return null;
           const p = dot(sub22(b[0], a[0]), u), q = dot(sub22(b[1], a[0]), u);
           if (Math.min(p, q) > len + EPS || Math.max(p, q) < -EPS) return null;
@@ -19760,7 +21220,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         const points = [], edges = [], unique = /* @__PURE__ */ new Set();
         const node = (p) => {
-          let k = points.findIndex((q) => dist(q, p) < EPS);
+          let k = points.findIndex((q) => dist2(q, p) < EPS);
           if (k < 0) {
             points.push(p);
             k = points.length - 1;
@@ -19768,7 +21228,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           return k;
         };
         lines.forEach((line, i) => {
-          const ts = [...new Set(splits[i].sort((a, b) => a - b))].filter((t, k, all) => k === 0 || t - all[k - 1] >= 1e-12);
+          const ts = [...new Set(splits[i].sort((a, b) => a - b))].filter((t, k, all2) => k === 0 || t - all2[k - 1] >= 1e-12);
           for (let k = 1; k < ts.length; k++) {
             const at2 = (t) => add(line[0], mul(sub22(line[1], line[0]), t));
             const n0 = node(at2(ts[k - 1])), n1 = node(at2(ts[k])), key = `${Math.min(n0, n1)},${Math.max(n0, n1)}`;
@@ -19835,7 +21295,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         return out;
       }
-      var pathLength = (path) => path.slice(1).reduce((s, p, i) => s + dist(path[i], p), 0);
+      var pathLength = (path) => path.slice(1).reduce((s, p, i) => s + dist2(path[i], p), 0);
       function placedEdges(placed, distance) {
         return placed.map((item, owner) => {
           const { edges, length: length2 } = outlineEdges(item.outline, owner, distance / 2);
@@ -19843,14 +21303,14 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         });
       }
       function sharedCuts(parts) {
-        const all = parts.flatMap((p) => p.edges);
+        const all2 = parts.flatMap((p) => p.edges);
         const lo = (e) => Math.min(e.a.x, e.b.x);
-        all.sort((a, b) => lo(a) - lo(b));
+        all2.sort((a, b) => lo(a) - lo(b));
         const shared = [];
-        for (let i = 0; i < all.length; i++) {
-          const a = all[i], ax1 = Math.max(a.a.x, a.b.x), ay0 = Math.min(a.a.y, a.b.y), ay1 = Math.max(a.a.y, a.b.y);
-          for (let j = i + 1; j < all.length; j++) {
-            const b = all[j];
+        for (let i = 0; i < all2.length; i++) {
+          const a = all2[i], ax1 = Math.max(a.a.x, a.b.x), ay0 = Math.min(a.a.y, a.b.y), ay1 = Math.max(a.a.y, a.b.y);
+          for (let j = i + 1; j < all2.length; j++) {
+            const b = all2[j];
             if (lo(b) > ax1 + COLLINEAR2) break;
             if (Math.min(b.a.y, b.b.y) > ay1 + COLLINEAR2 || Math.max(b.a.y, b.b.y) < ay0 - COLLINEAR2) continue;
             const s = a.owner < b.owner ? matchEdges(a, b) : matchEdges(b, a);
@@ -19901,7 +21361,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           const p = loop[i], q = loop[(i + 1) % loop.length];
           pts.push({ x: p.x, y: p.y });
           if (!p.b) continue;
-          const sweep = 4 * Math.atan(p.b), c = dist(p, q);
+          const sweep = 4 * Math.atan(p.b), c = dist2(p, q);
           if (c < EPS) continue;
           const r = c / (2 * Math.abs(Math.sin(sweep / 2))), u = mul(sub22(q, p), 1 / c), left = { x: -u.y, y: u.x };
           const centre = add(mul(add(p, q), 0.5), mul(left, c * (1 - p.b * p.b) / (4 * p.b)));
@@ -19920,7 +21380,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       });
       function pointSeg(p, [a, b]) {
         const ab = sub22(b, a), len = dot(ab, ab), t = len > 0 ? Math.min(1, Math.max(0, dot(sub22(p, a), ab) / len)) : 0;
-        return dist(p, add(a, mul(ab, t)));
+        return dist2(p, add(a, mul(ab, t)));
       }
       function segSeg(s, t) {
         const [a, b] = s, [c, e] = t, r = sub22(b, a), q = sub22(e, c), den = cross22(r, q);
@@ -19930,7 +21390,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         return Math.min(pointSeg(a, t), pointSeg(b, t), pointSeg(c, s), pointSeg(e, s));
       }
-      function within2(s, c, r) {
+      function within3(s, c, r) {
         const f = (t) => pointSeg(add(s[0], mul(sub22(s[1], s[0]), t)), c);
         let lo = 0, hi = 1;
         for (let k = 0; k < 60; k++) {
@@ -19971,7 +21431,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             if (sx0 > box2.x1 + d || sx1 < box2.x0 - d || sy0 > box2.y1 + d || sy1 < box2.y0 - d) continue;
             let parts = [[0, 1]];
             for (const c of cuts) {
-              const w = within2(s, c, d);
+              const w = within3(s, c, d);
               if (!w) continue;
               parts = parts.flatMap(([t0, t1]) => [[t0, Math.min(t1, w[0])], [Math.max(t0, w[1]), t1]]).filter(([t0, t1]) => t1 - t0 > 1e-9);
             }
@@ -20057,9 +21517,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           }
           return out2;
         };
-        const sharedAfter = (pairs, dx, dy) => {
+        const sharedAfter = (pairs2, dx, dy) => {
           let s = 0;
-          for (const { a, off, e0, e1 } of pairs) {
+          for (const { a, off, e0, e1 } of pairs2) {
             if (Math.abs(off - (dx * a.n.x + dy * a.n.y)) > COLLINEAR2) continue;
             const t = dx * a.u.x + dy * a.u.y;
             const lo = Math.max(0, Math.min(e0, e1) - t), hi = Math.min(a.length, Math.max(e0, e1) - t);
@@ -20098,10 +21558,10 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
             const old = sharedAfter(pairsOf(part.edges, nearby), 0, 0);
             const candidates = [];
             for (const pose of poses) {
-              const pairs = pairsOf(pose.edges, nearby);
-              if (!pairs.length) continue;
+              const pairs2 = pairsOf(pose.edges, nearby);
+              if (!pairs2.length) continue;
               let deltas = pose === poses[0] ? [] : [{ x: 0, y: 0 }];
-              for (const { a, e, off } of pairs) {
+              for (const { a, e, off } of pairs2) {
                 const normal = off - SAFE;
                 if (Math.abs(normal) > reach) continue;
                 const mid = sub22(mul(add(e.a, e.b), 0.5), mul(add(a.a, a.b), 0.5));
@@ -20111,10 +21571,10 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
                 }
               }
               deltas.sort((p, q) => p.x - q.x || p.y - q.y);
-              deltas = deltas.filter((p, k2) => k2 === 0 || dist(p, deltas[k2 - 1]) >= 1e-7);
+              deltas = deltas.filter((p, k2) => k2 === 0 || dist2(p, deltas[k2 - 1]) >= 1e-7);
               deltas.sort((p, q) => Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y));
               for (const delta of deltas.slice(0, 512)) {
-                const gain = sharedAfter(pairs, delta.x, delta.y) - old;
+                const gain = sharedAfter(pairs2, delta.x, delta.y) - old;
                 if (gain > 1e-6) candidates.push({ gain, delta, pose });
               }
             }
@@ -20184,7 +21644,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         return (t % TAU2 + TAU2) % TAU2 <= Math.abs(arc.sweep) + 1e-12;
       }
       var at = (arc, a) => ({ x: arc.c.x + arc.r * Math.cos(a), y: arc.c.y + arc.r * Math.sin(a) });
-      function pieceBox(piece) {
+      function pieceBox2(piece) {
         const b = {
           x0: Math.min(piece.p.x, piece.q.x),
           y0: Math.min(piece.p.y, piece.q.y),
@@ -20291,7 +21751,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         return best;
       }
-      function inside2(pt, loop) {
+      function inside3(pt2, loop) {
         const ring = [];
         for (const piece of pieces2(loop)) {
           ring.push(piece.p);
@@ -20303,13 +21763,13 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         let yes = false;
         for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
           const a = ring[i], b = ring[j];
-          if (a.y > pt.y !== b.y > pt.y && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) yes = !yes;
+          if (a.y > pt2.y !== b.y > pt2.y && pt2.x < (b.x - a.x) * (pt2.y - a.y) / (b.y - a.y) + a.x) yes = !yes;
         }
         return yes;
       }
       function prepLoop(loop) {
         const list = pieces2(loop);
-        for (const piece of list) piece.box = pieceBox(piece);
+        for (const piece of list) piece.box = pieceBox2(piece);
         return { loop, pieces: list, box: joinBoxes(list.map((piece) => piece.box)) };
       }
       function prep(item) {
@@ -20339,7 +21799,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         for (const h of pa.holes) if (boxesMeet(h.box, pb.outline.box)) best = loopsGap(h, pb.outline, best);
         for (const h of pb.holes) if (boxesMeet(h.box, pa.outline.box)) best = loopsGap(pa.outline, h, best);
         if (best === 0) return 0;
-        const inLoop = (pt, L) => boxHas(L.box, pt) && inside2(pt, L.loop);
+        const inLoop = (pt2, L) => boxHas(L.box, pt2) && inside3(pt2, L.loop);
         const within22 = (P, Q) => inLoop(P.outline.loop[0], Q.outline) && !Q.holes.some((h) => inLoop(P.outline.loop[0], h));
         if (within22(pa, pb) || within22(pb, pa)) return 0;
         return best;
@@ -20384,7 +21844,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const right = Math.max(...last.map((p) => p.box.x1));
         const inside22 = W2 - 2 * m, room = inside22 * (H - 2 * m) - zoneArea2(data, sheet);
         const outlines2 = last.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
-        const all = placed.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
+        const all2 = placed.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
         const height = H - 2 * m, lastWidth = Math.max(0, Math.min(inside22, right - m));
         let sheetArea = sheet * inside22 * height + lastWidth * height - zoneArea2(data, sheet, right);
         for (let s = 0; s < sheet; s++) sheetArea -= zoneArea2(data, s);
@@ -20393,7 +21853,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           covered: room > 0 ? Math.min(1, outlines2 / room) : 1,
           used: inside22 > 0 ? Math.min(1, Math.max(0, (right - m) / inside22)) : 1,
           free: Math.max(0, W2 - m - right),
-          efficiency: sheetArea > 0 ? Math.min(1, all / sheetArea) : 1
+          efficiency: sheetArea > 0 ? Math.min(1, all2 / sheetArea) : 1
         };
       }
       var passed = /* @__PURE__ */ new WeakSet();
@@ -20754,7 +22214,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         return a / 2;
       };
-      var boxOf2 = (q) => {
+      var boxOf22 = (q) => {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const p of q) {
           x0 = Math.min(x0, p.x);
@@ -20779,7 +22239,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         for (const p of data.parts) {
           const o = partLoops2(p, "coarse").outline;
           for (const a of allowedAngles2(p)) {
-            const b = boxOf2(place2(o, a, 0, 0));
+            const b = boxOf22(place2(o, a, 0, 0));
             min = Math.min(min, b.w, b.h);
           }
         }
@@ -20787,7 +22247,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       function roomyHoles(holes, distance, side) {
         return holes.filter((h) => offset([h], -distance).some((s) => {
-          const b = boxOf2(s);
+          const b = boxOf22(s);
           return Math.min(b.w, b.h) >= side;
         }));
       }
@@ -20916,11 +22376,11 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const loops = data.parts.map((p) => partLoops2(p, "coarse"));
         const holes = data.parts.map((p, i) => quarter(p) && !nowhere.has(i) ? roomyHoles(loops[i].holes, D, side) : []);
         const rooms = holes.flat().flatMap((h) => shrink(h, D)).map((h) => {
-          const b = boxOf2(h);
+          const b = boxOf22(h);
           return [Math.min(b.w, b.h), Math.max(b.w, b.h)];
         });
         const fits = (p, i) => {
-          const b = boxOf2(loops[i].outline), s = [Math.min(b.w, b.h), Math.max(b.w, b.h)];
+          const b = boxOf22(loops[i].outline), s = [Math.min(b.w, b.h), Math.max(b.w, b.h)];
           return rooms.some((r) => s[0] <= r[0] && s[1] <= r[1]);
         };
         const turnsWith = (p) => {
@@ -21132,7 +22592,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const a = (lo % TWO_PI + TWO_PI) % TWO_PI, b = a + (hi - lo);
         return b <= TWO_PI ? [[a, b]] : [[a, TWO_PI], [0, b - TWO_PI]];
       }
-      var overlap = (A, B) => {
+      var overlap2 = (A, B) => {
         const out = [];
         for (const [a0, a1] of A) for (const [b0, b1] of B) {
           const lo = Math.max(a0, b0), hi = Math.min(a1, b1);
@@ -21186,7 +22646,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           const wv = wave(xHi.x - xLo.x, -(xHi.y - xLo.y));
           const hv = wave(yHi.y - yLo.y, yHi.x - yLo.x);
           const room = (angle) => Math.min(W2 - wv.m * Math.cos(angle - wv.phase), H - hv.m * Math.cos(angle - hv.phase));
-          const where = overlap(overlap(below(wv, W2), below(hv, H)), [[lo, hi]]);
+          const where = overlap2(overlap2(below(wv, W2), below(hv, H)), [[lo, hi]]);
           if (!where.length) continue;
           const meet = wave(wv.m * Math.cos(wv.phase) - hv.m * Math.cos(hv.phase), wv.m * Math.sin(wv.phase) - hv.m * Math.sin(hv.phase));
           const turns = [wv.phase + Math.PI, hv.phase + Math.PI];
@@ -21214,9 +22674,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         slant(part, sheet);
         const angles = part.angles ? allowedAngles2(part) : [...anglesFor(part), ...anglesFor(part, 45)];
         const mirror = !part.angles && squared(part).angle ? 90 - squared(part).angle : 90;
-        const all = part.up === "any" ? [...angles, ...angles.flatMap((a) => [-a, -(a + 2 * mirror + 180)])] : angles;
+        const all2 = part.up === "any" ? [...angles, ...angles.flatMap((a) => [-a, -(a + 2 * mirror + 180)])] : angles;
         const outline = partLoops2(part, "coarse").outline;
-        return all.some((a) => {
+        return all2.some((a) => {
           let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
           for (const q of place2(outline, a, 0, 0)) {
             x0 = Math.min(x0, q.x);
@@ -21609,7 +23069,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       var __esm2 = (fn, res) => function __init() {
         return fn && (res = (0, fn[__getOwnPropNames2(fn)[0]])(fn = 0)), res;
       };
-      function makeSpline2(e) {
+      function makeSpline3(e) {
         const p = e.degree, U = e.knots, n = e.points.length / 2;
         const w = e.weights || null;
         const P = [];
@@ -21702,7 +23162,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           const next = entries[(i + 1) % entries.length];
           const q = { x: next.x, y: next.y };
           if (e.edge === 0) return { p, q };
-          const curve = isNum2(e.edge) ? makeArc2(p, q, e.edge) : makeSpline2(e.edge);
+          const curve = isNum2(e.edge) ? makeArc2(p, q, e.edge) : makeSpline3(e.edge);
           if (curve.kind === "spline") {
             const s = curve.point(curve.a, curve.spans[0].k), t = curve.point(curve.b, curve.spans[curve.spans.length - 1].k);
             if (Math.hypot(s.x - p.x, s.y - p.y) > SPLINE_END_TOL2 || Math.hypot(t.x - q.x, t.y - q.y) > SPLINE_END_TOL2) {
@@ -21714,9 +23174,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       function trueArea2(pieces22) {
         let a = 0, last = null;
-        const add3 = (pt) => {
-          if (last) a += (last.x * pt.y - pt.x * last.y) / 2;
-          last = pt;
+        const add3 = (pt2) => {
+          if (last) a += (last.x * pt2.y - pt2.x * last.y) / 2;
+          last = pt2;
         };
         for (const piece of pieces22) {
           add3(piece.p);
@@ -21747,9 +23207,9 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         if (edge.weights) r.weights = edge.weights.slice().reverse();
         return r;
       }
-      function lineDist2(pt, a, b) {
+      function lineDist2(pt2, a, b) {
         const d = sub2(b, a), l = Math.hypot(d.x, d.y);
-        return l > 0 ? Math.abs(cross2(d, sub2(pt, a))) / l : Math.hypot(pt.x - a.x, pt.y - a.y);
+        return l > 0 ? Math.abs(cross2(d, sub2(pt2, a))) / l : Math.hypot(pt2.x - a.x, pt2.y - a.y);
       }
       function direction2(curve, u, k, s) {
         const t = unit2(curve.tangent(u, k));
@@ -21816,7 +23276,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           const pts = [];
           flattenCurve2(piece.curve, tol, pts);
           out.push({ x: piece.p.x, y: piece.p.y, b: 0 });
-          for (const pt of pts) out.push({ x: pt.x, y: pt.y, b: 0 });
+          for (const pt2 of pts) out.push({ x: pt2.x, y: pt2.y, b: 0 });
         }
         return out;
       }
@@ -21862,7 +23322,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       function splineAt2(spline, u) {
         if (!splineOk2(spline)) throw new Error("Not a B-spline of the export");
-        const curve = makeSpline2(spline);
+        const curve = makeSpline3(spline);
         const t = curve.a + (curve.b - curve.a) * Math.max(0, Math.min(1, u));
         const span = curve.spans.find((s) => t <= s.u1) || curve.spans[curve.spans.length - 1];
         return curve.point(t, span.k);
@@ -25085,7 +26545,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         return out;
       }
       function region2(data2, sheet, by, box2) {
-        let all = [];
+        let all2 = [];
         for (const z of zonesOn2(data2, sheet)) {
           const loops = partLoops2(z, "coarse");
           const own2 = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
@@ -25095,9 +26555,9 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             o.AddPaths(own2, JoinType2.jtMiter, EndType2.etClosedPolygon);
             o.Execute(grown, by * S2);
           }
-          all = all.concat(by > 0 ? grown : own2);
+          all2 = all2.concat(by > 0 ? grown : own2);
         }
-        return all.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all), [rect2(...box2)]) : [];
+        return all2.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all2), [rect2(...box2)]) : [];
       }
       function zoneArea2(data2, sheet, right) {
         if (!data2.settings.keepOut?.length) return 0;
@@ -25141,7 +26601,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           const p = loop[i], q = loop[(i + 1) % loop.length];
           s += p.x * q.y - q.x * p.y;
           if (p.b) {
-            const sweep = 4 * Math.atan(p.b), c = dist(p, q), r = c / (2 * Math.abs(Math.sin(sweep / 2)));
+            const sweep = 4 * Math.atan(p.b), c = dist2(p, q), r = c / (2 * Math.abs(Math.sin(sweep / 2)));
             s += Math.sign(sweep) * r * r * (Math.abs(sweep) - Math.sin(Math.abs(sweep)));
           }
         }
@@ -25149,7 +26609,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
       }
       function pieceLengths(loop) {
         return loop.map((p, i) => {
-          const q = loop[(i + 1) % loop.length], c = dist(p, q);
+          const q = loop[(i + 1) % loop.length], c = dist2(p, q);
           if (!p.b) return c;
           const sweep = Math.abs(4 * Math.atan(p.b));
           return sweep * c / (2 * Math.sin(sweep / 2));
@@ -25165,7 +26625,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             const u = mul(sub22(q, p), 1 / len2), n = mul({ x: u.y, y: -u.x }, sign);
             const e = { owner, a: add(p, mul(n, half)), b: add(q, mul(n, half)), u, n, length: len2, from };
             const last = edges[edges.length - 1];
-            if (last && dist(last.b, e.a) < EPS && Math.abs(cross22(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
+            if (last && dist2(last.b, e.a) < EPS && Math.abs(cross22(last.u, e.u)) < 1e-12 && dot(last.u, e.u) > 0 && Math.abs(last.from + last.length - from) < EPS) {
               last.b = e.b;
               last.length += len2;
             } else edges.push(e);
@@ -25174,7 +26634,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         }
         if (edges.length > 1) {
           const first = edges[0], last = edges[edges.length - 1];
-          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist(last.b, first.a) < EPS && Math.abs(cross22(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
+          if (first.from < EPS && Math.abs(last.from + last.length - from) < EPS && dist2(last.b, first.a) < EPS && Math.abs(cross22(last.u, first.u)) < 1e-12 && dot(last.u, first.u) > 0) {
             edges.shift();
             last.b = first.b;
             last.length += first.length;
@@ -25211,9 +26671,9 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         return out;
       }
       function chains(lines) {
-        lines = lines.filter(([p, q]) => dist(p, q) > EPS).map(([p, q]) => [p, q]);
+        lines = lines.filter(([p, q]) => dist2(p, q) > EPS).map(([p, q]) => [p, q]);
         const join = (a, b) => {
-          const len2 = dist(a[0], a[1]), u = mul(sub22(a[1], a[0]), 1 / len2);
+          const len2 = dist2(a[0], a[1]), u = mul(sub22(a[1], a[0]), 1 / len2);
           if (Math.abs(cross22(sub22(b[0], a[0]), u)) > EPS || Math.abs(cross22(sub22(b[1], a[0]), u)) > EPS) return null;
           const p = dot(sub22(b[0], a[0]), u), q = dot(sub22(b[1], a[0]), u);
           if (Math.min(p, q) > len2 + EPS || Math.max(p, q) < -EPS) return null;
@@ -25244,7 +26704,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         }
         const points = [], edges = [], unique = /* @__PURE__ */ new Set();
         const node = (p) => {
-          let k = points.findIndex((q) => dist(q, p) < EPS);
+          let k = points.findIndex((q) => dist2(q, p) < EPS);
           if (k < 0) {
             points.push(p);
             k = points.length - 1;
@@ -25252,7 +26712,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           return k;
         };
         lines.forEach((line, i) => {
-          const ts = [...new Set(splits[i].sort((a, b) => a - b))].filter((t, k, all) => k === 0 || t - all[k - 1] >= 1e-12);
+          const ts = [...new Set(splits[i].sort((a, b) => a - b))].filter((t, k, all2) => k === 0 || t - all2[k - 1] >= 1e-12);
           for (let k = 1; k < ts.length; k++) {
             const at2 = (t) => add(line[0], mul(sub22(line[1], line[0]), t));
             const n0 = node(at2(ts[k - 1])), n1 = node(at2(ts[k])), key = `${Math.min(n0, n1)},${Math.max(n0, n1)}`;
@@ -25326,14 +26786,14 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         });
       }
       function sharedCuts(parts) {
-        const all = parts.flatMap((p) => p.edges);
+        const all2 = parts.flatMap((p) => p.edges);
         const lo = (e) => Math.min(e.a.x, e.b.x);
-        all.sort((a, b) => lo(a) - lo(b));
+        all2.sort((a, b) => lo(a) - lo(b));
         const shared = [];
-        for (let i = 0; i < all.length; i++) {
-          const a = all[i], ax1 = Math.max(a.a.x, a.b.x), ay0 = Math.min(a.a.y, a.b.y), ay1 = Math.max(a.a.y, a.b.y);
-          for (let j = i + 1; j < all.length; j++) {
-            const b = all[j];
+        for (let i = 0; i < all2.length; i++) {
+          const a = all2[i], ax1 = Math.max(a.a.x, a.b.x), ay0 = Math.min(a.a.y, a.b.y), ay1 = Math.max(a.a.y, a.b.y);
+          for (let j = i + 1; j < all2.length; j++) {
+            const b = all2[j];
             if (lo(b) > ax1 + COLLINEAR2) break;
             if (Math.min(b.a.y, b.b.y) > ay1 + COLLINEAR2 || Math.max(b.a.y, b.b.y) < ay0 - COLLINEAR2) continue;
             const s = a.owner < b.owner ? matchEdges(a, b) : matchEdges(b, a);
@@ -25382,7 +26842,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           const p = loop[i], q = loop[(i + 1) % loop.length];
           pts.push({ x: p.x, y: p.y });
           if (!p.b) continue;
-          const sweep = 4 * Math.atan(p.b), c = dist(p, q);
+          const sweep = 4 * Math.atan(p.b), c = dist2(p, q);
           if (c < EPS) continue;
           const r = c / (2 * Math.abs(Math.sin(sweep / 2))), u = mul(sub22(q, p), 1 / c), left = { x: -u.y, y: u.x };
           const centre = add(mul(add(p, q), 0.5), mul(left, c * (1 - p.b * p.b) / (4 * p.b)));
@@ -25397,7 +26857,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
       }
       function pointSeg(p, [a, b]) {
         const ab = sub22(b, a), len2 = dot(ab, ab), t = len2 > 0 ? Math.min(1, Math.max(0, dot(sub22(p, a), ab) / len2)) : 0;
-        return dist(p, add(a, mul(ab, t)));
+        return dist2(p, add(a, mul(ab, t)));
       }
       function segSeg(s, t) {
         const [a, b] = s, [c, e] = t, r = sub22(b, a), q = sub22(e, c), den = cross22(r, q);
@@ -25407,7 +26867,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         }
         return Math.min(pointSeg(a, t), pointSeg(b, t), pointSeg(c, s), pointSeg(e, s));
       }
-      function within2(s, c, r) {
+      function within3(s, c, r) {
         const f = (t) => pointSeg(add(s[0], mul(sub22(s[1], s[0]), t)), c);
         let lo = 0, hi = 1;
         for (let k = 0; k < 60; k++) {
@@ -25448,7 +26908,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             if (sx0 > box2.x1 + d || sx1 < box2.x0 - d || sy0 > box2.y1 + d || sy1 < box2.y0 - d) continue;
             let parts = [[0, 1]];
             for (const c of cuts) {
-              const w = within2(s, c, d);
+              const w = within3(s, c, d);
               if (!w) continue;
               parts = parts.flatMap(([t0, t1]) => [[t0, Math.min(t1, w[0])], [Math.max(t0, w[1]), t1]]).filter(([t0, t1]) => t1 - t0 > 1e-9);
             }
@@ -25461,7 +26921,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         };
         return clearOf(A, onA, B) && clearOf(B, onB, A);
       }
-      var kerfOf2, COLLINEAR2, MIN_SHARED, EPS, sub22, add, mul, dot, cross22, dist, pathLength, holesLength, KERF_TOL, segments;
+      var kerfOf2, COLLINEAR2, MIN_SHARED, EPS, sub22, add, mul, dot, cross22, dist2, pathLength, holesLength, KERF_TOL, segments;
       var init_commonline2 = __esm2({
         "node_modules/nest-pack/src/commonline.js"() {
           init_check2();
@@ -25477,8 +26937,8 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           mul = (a, s) => ({ x: a.x * s, y: a.y * s });
           dot = (a, b) => a.x * b.x + a.y * b.y;
           cross22 = (a, b) => a.x * b.y - a.y * b.x;
-          dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-          pathLength = (path) => path.slice(1).reduce((s, p, i) => s + dist(path[i], p), 0);
+          dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+          pathLength = (path) => path.slice(1).reduce((s, p, i) => s + dist2(path[i], p), 0);
           holesLength = (item) => item.holes.reduce((s, h) => s + pieceLengths(h).reduce((x, y) => x + y, 0), 0);
           KERF_TOL = 1e-3;
           segments = (item) => [item.outline, ...item.holes].flatMap((loop) => {
@@ -25514,7 +26974,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         const t = arc.sweep > 0 ? a - arc.a0 : arc.a0 - a;
         return (t % TAU2 + TAU2) % TAU2 <= Math.abs(arc.sweep) + 1e-12;
       }
-      function pieceBox(piece) {
+      function pieceBox2(piece) {
         const b = {
           x0: Math.min(piece.p.x, piece.q.x),
           y0: Math.min(piece.p.y, piece.q.y),
@@ -25619,7 +27079,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         }
         return best;
       }
-      function inside2(pt, loop) {
+      function inside3(pt2, loop) {
         const ring = [];
         for (const piece of pieces2(loop)) {
           ring.push(piece.p);
@@ -25631,13 +27091,13 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         let yes = false;
         for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
           const a = ring[i], b = ring[j];
-          if (a.y > pt.y !== b.y > pt.y && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) yes = !yes;
+          if (a.y > pt2.y !== b.y > pt2.y && pt2.x < (b.x - a.x) * (pt2.y - a.y) / (b.y - a.y) + a.x) yes = !yes;
         }
         return yes;
       }
       function prepLoop(loop) {
         const list = pieces2(loop);
-        for (const piece of list) piece.box = pieceBox(piece);
+        for (const piece of list) piece.box = pieceBox2(piece);
         return { loop, pieces: list, box: joinBoxes(list.map((piece) => piece.box)) };
       }
       function prep(item) {
@@ -25664,7 +27124,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         for (const h of pa.holes) if (boxesMeet(h.box, pb.outline.box)) best = loopsGap(h, pb.outline, best);
         for (const h of pb.holes) if (boxesMeet(h.box, pa.outline.box)) best = loopsGap(pa.outline, h, best);
         if (best === 0) return 0;
-        const inLoop = (pt, L) => boxHas(L.box, pt) && inside2(pt, L.loop);
+        const inLoop = (pt2, L) => boxHas(L.box, pt2) && inside3(pt2, L.loop);
         const within22 = (P, Q) => inLoop(P.outline.loop[0], Q.outline) && !Q.holes.some((h) => inLoop(P.outline.loop[0], h));
         if (within22(pa, pb) || within22(pb, pa)) return 0;
         return best;
@@ -25707,7 +27167,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         const right = Math.max(...last.map((p) => p.box.x1));
         const inside22 = W2 - 2 * m, room = inside22 * (H - 2 * m) - zoneArea2(data2, sheet);
         const outlines2 = last.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
-        const all = placed.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
+        const all2 = placed.reduce((sum, p) => sum + Math.abs(area2(p.outline)), 0);
         const height = H - 2 * m, lastWidth = Math.max(0, Math.min(inside22, right - m));
         let sheetArea = sheet * inside22 * height + lastWidth * height - zoneArea2(data2, sheet, right);
         for (let s = 0; s < sheet; s++) sheetArea -= zoneArea2(data2, s);
@@ -25716,7 +27176,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           covered: room > 0 ? Math.min(1, outlines2 / room) : 1,
           used: inside22 > 0 ? Math.min(1, Math.max(0, (right - m) / inside22)) : 1,
           free: Math.max(0, W2 - m - right),
-          efficiency: sheetArea > 0 ? Math.min(1, all / sheetArea) : 1
+          efficiency: sheetArea > 0 ? Math.min(1, all2 / sheetArea) : 1
         };
       }
       function placeLayout2(data2, layout) {
@@ -26212,24 +27672,24 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 }
               },
               // returns the rectangular bounding box of the given polygon
-              getPolygonBounds: function(polygon) {
-                if (!polygon || polygon.length < 3) {
+              getPolygonBounds: function(polygon2) {
+                if (!polygon2 || polygon2.length < 3) {
                   return null;
                 }
-                var xmin = polygon[0].x;
-                var xmax = polygon[0].x;
-                var ymin = polygon[0].y;
-                var ymax = polygon[0].y;
-                for (var i = 1; i < polygon.length; i++) {
-                  if (polygon[i].x > xmax) {
-                    xmax = polygon[i].x;
-                  } else if (polygon[i].x < xmin) {
-                    xmin = polygon[i].x;
+                var xmin = polygon2[0].x;
+                var xmax = polygon2[0].x;
+                var ymin = polygon2[0].y;
+                var ymax = polygon2[0].y;
+                for (var i = 1; i < polygon2.length; i++) {
+                  if (polygon2[i].x > xmax) {
+                    xmax = polygon2[i].x;
+                  } else if (polygon2[i].x < xmin) {
+                    xmin = polygon2[i].x;
                   }
-                  if (polygon[i].y > ymax) {
-                    ymax = polygon[i].y;
-                  } else if (polygon[i].y < ymin) {
-                    ymin = polygon[i].y;
+                  if (polygon2[i].y > ymax) {
+                    ymax = polygon2[i].y;
+                  } else if (polygon2[i].y < ymin) {
+                    ymin = polygon2[i].y;
                   }
                 }
                 return {
@@ -26240,18 +27700,18 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 };
               },
               // return true if point is in the polygon, false if outside, and null if exactly on a point or edge
-              pointInPolygon: function(point, polygon) {
-                if (!polygon || polygon.length < 3) {
+              pointInPolygon: function(point, polygon2) {
+                if (!polygon2 || polygon2.length < 3) {
                   return null;
                 }
                 var inside22 = false;
-                var offsetx = polygon.offsetx || 0;
-                var offsety = polygon.offsety || 0;
-                for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-                  var xi = polygon[i].x + offsetx;
-                  var yi = polygon[i].y + offsety;
-                  var xj = polygon[j].x + offsetx;
-                  var yj = polygon[j].y + offsety;
+                var offsetx = polygon2.offsetx || 0;
+                var offsety = polygon2.offsety || 0;
+                for (var i = 0, j = polygon2.length - 1; i < polygon2.length; j = i++) {
+                  var xi = polygon2[i].x + offsetx;
+                  var yi = polygon2[i].y + offsety;
+                  var xj = polygon2[j].x + offsetx;
+                  var yj = polygon2[j].y + offsety;
                   if (_almostEqual(xi, point.x) && _almostEqual(yi, point.y)) {
                     return null;
                   }
@@ -26268,11 +27728,11 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
               },
               // returns the area of the polygon, assuming no self-intersections
               // a negative area indicates counter-clockwise winding direction
-              polygonArea: function(polygon) {
+              polygonArea: function(polygon2) {
                 var area22 = 0;
                 var i, j;
-                for (i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-                  area22 += (polygon[j].x + polygon[i].x) * (polygon[j].y - polygon[i].y);
+                for (i = 0, j = polygon2.length - 1; i < polygon2.length; j = i++) {
+                  area22 += (polygon2[j].x + polygon2[i].x) * (polygon2[j].y - polygon2[i].y);
                 }
                 return 0.5 * area22;
               },
@@ -26359,8 +27819,8 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
               // returns a continuous polyline representing the normal-most edge of the given polygon
               // eg. a normal vector of [-1, 0] will return the left-most edge of the polygon
               // this is essentially algo 8 in [1], generalized for any vector direction
-              polygonEdge: function(polygon, normal) {
-                if (!polygon || polygon.length < 3) {
+              polygonEdge: function(polygon2, normal) {
+                if (!polygon2 || polygon2.length < 3) {
                   return null;
                 }
                 normal = _normalizeVector(normal);
@@ -26371,8 +27831,8 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 var min = null;
                 var max = null;
                 var dotproduct = [];
-                for (var i = 0; i < polygon.length; i++) {
-                  var dot3 = polygon[i].x * direction22.x + polygon[i].y * direction22.y;
+                for (var i = 0; i < polygon2.length; i++) {
+                  var dot3 = polygon2[i].x * direction22.x + polygon2[i].y * direction22.y;
                   dotproduct.push(dot3);
                   if (min === null || dot3 < min) {
                     min = dot3;
@@ -26385,15 +27845,15 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 var indexmax = 0;
                 var normalmin = null;
                 var normalmax = null;
-                for (i = 0; i < polygon.length; i++) {
+                for (i = 0; i < polygon2.length; i++) {
                   if (_almostEqual(dotproduct[i], min)) {
-                    var dot3 = polygon[i].x * normal.x + polygon[i].y * normal.y;
+                    var dot3 = polygon2[i].x * normal.x + polygon2[i].y * normal.y;
                     if (normalmin === null || dot3 > normalmin) {
                       normalmin = dot3;
                       indexmin = i;
                     }
                   } else if (_almostEqual(dotproduct[i], max)) {
-                    var dot3 = polygon[i].x * normal.x + polygon[i].y * normal.y;
+                    var dot3 = polygon2[i].x * normal.x + polygon2[i].y * normal.y;
                     if (normalmax === null || dot3 > normalmax) {
                       normalmax = dot3;
                       indexmax = i;
@@ -26403,14 +27863,14 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 var indexleft = indexmin - 1;
                 var indexright = indexmin + 1;
                 if (indexleft < 0) {
-                  indexleft = polygon.length - 1;
+                  indexleft = polygon2.length - 1;
                 }
-                if (indexright >= polygon.length) {
+                if (indexright >= polygon2.length) {
                   indexright = 0;
                 }
-                var minvertex = polygon[indexmin];
-                var left = polygon[indexleft];
-                var right = polygon[indexright];
+                var minvertex = polygon2[indexmin];
+                var left = polygon2[indexleft];
+                var right = polygon2[indexright];
                 var leftvector = {
                   x: left.x - minvertex.x,
                   y: left.y - minvertex.y
@@ -26448,13 +27908,13 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 var edge = [];
                 var count2 = 0;
                 i = indexmin;
-                while (count2 < polygon.length) {
-                  if (i >= polygon.length) {
+                while (count2 < polygon2.length) {
+                  if (i >= polygon2.length) {
                     i = 0;
                   } else if (i < 0) {
-                    i = polygon.length - 1;
+                    i = polygon2.length - 1;
                   }
-                  edge.push(polygon[i]);
+                  edge.push(polygon2[i]);
                   if (i == indexmax) {
                     break;
                   }
@@ -26572,15 +28032,15 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 if (ABmax < EFmin || ABmin > EFmax) {
                   return null;
                 }
-                var overlap;
+                var overlap2;
                 if (ABmax > EFmax && ABmin < EFmin || EFmax > ABmax && EFmin < ABmin) {
-                  overlap = 1;
+                  overlap2 = 1;
                 } else {
                   var minMax = Math.min(ABmax, EFmax);
                   var maxMin = Math.max(ABmin, EFmin);
                   var maxMax = Math.max(ABmax, EFmax);
                   var minMin = Math.min(ABmin, EFmin);
-                  overlap = (minMax - maxMin) / (maxMax - minMin);
+                  overlap2 = (minMax - maxMin) / (maxMax - minMin);
                 }
                 var crossABE = (E.y - A.y) * (B.x - A.x) - (E.x - A.x) * (B.y - A.y);
                 var crossABF = (F.y - A.y) * (B.x - A.x) - (F.x - A.x) * (B.y - A.y);
@@ -26613,7 +28073,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                   var d = this.pointDistance(A, E, F, reverse);
                   if (d !== null && _almostEqual(d, 0)) {
                     var dB = this.pointDistance(B, E, F, reverse, true);
-                    if (dB < 0 || _almostEqual(dB * overlap, 0)) {
+                    if (dB < 0 || _almostEqual(dB * overlap2, 0)) {
                       d = null;
                     }
                   }
@@ -26629,7 +28089,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                   var d = this.pointDistance(B, E, F, reverse);
                   if (d !== null && _almostEqual(d, 0)) {
                     var dA = this.pointDistance(A, E, F, reverse, true);
-                    if (dA < 0 || _almostEqual(dA * overlap, 0)) {
+                    if (dA < 0 || _almostEqual(dA * overlap2, 0)) {
                       d = null;
                     }
                   }
@@ -26641,7 +28101,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                   var d = this.pointDistance(E, A, B, direction22);
                   if (d !== null && _almostEqual(d, 0)) {
                     var dF = this.pointDistance(F, A, B, direction22, true);
-                    if (dF < 0 || _almostEqual(dF * overlap, 0)) {
+                    if (dF < 0 || _almostEqual(dF * overlap2, 0)) {
                       d = null;
                     }
                   }
@@ -26653,7 +28113,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                   var d = this.pointDistance(F, A, B, direction22);
                   if (d !== null && _almostEqual(d, 0)) {
                     var dE = this.pointDistance(E, A, B, direction22, true);
-                    if (dE < 0 || _almostEqual(dE * overlap, 0)) {
+                    if (dE < 0 || _almostEqual(dE * overlap2, 0)) {
                       d = null;
                     }
                   }
@@ -27043,7 +28503,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                         });
                       }
                     }
-                    var translate = null;
+                    var translate2 = null;
                     var maxd = 0;
                     for (i = 0; i < vectors.length; i++) {
                       if (vectors[i].x == 0 && vectors[i].y == 0) {
@@ -27066,24 +28526,24 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                       }
                       if (d !== null && d > maxd) {
                         maxd = d;
-                        translate = vectors[i];
+                        translate2 = vectors[i];
                       }
                     }
-                    if (translate === null || _almostEqual(maxd, 0)) {
+                    if (translate2 === null || _almostEqual(maxd, 0)) {
                       NFP = null;
                       break;
                     }
-                    translate.start.marked = true;
-                    translate.end.marked = true;
-                    prevvector = translate;
-                    var vlength2 = translate.x * translate.x + translate.y * translate.y;
+                    translate2.start.marked = true;
+                    translate2.end.marked = true;
+                    prevvector = translate2;
+                    var vlength2 = translate2.x * translate2.x + translate2.y * translate2.y;
                     if (maxd * maxd < vlength2 && !_almostEqual(maxd * maxd, vlength2)) {
-                      var scale = Math.sqrt(maxd * maxd / vlength2);
-                      translate.x *= scale;
-                      translate.y *= scale;
+                      var scale2 = Math.sqrt(maxd * maxd / vlength2);
+                      translate2.x *= scale2;
+                      translate2.y *= scale2;
                     }
-                    referencex += translate.x;
-                    referencey += translate.y;
+                    referencex += translate2.x;
+                    referencey += translate2.y;
                     if (_almostEqual(referencex, startx) && _almostEqual(referencey, starty)) {
                       break;
                     }
@@ -27102,8 +28562,8 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                       x: referencex,
                       y: referencey
                     });
-                    B.offsetx += translate.x;
-                    B.offsety += translate.y;
+                    B.offsetx += translate2.x;
+                    B.offsety += translate2.y;
                     counter++;
                   }
                   if (NFP && NFP.length > 0) {
@@ -27241,12 +28701,12 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
                 }
                 return C;
               },
-              rotatePolygon: function(polygon, angle) {
+              rotatePolygon: function(polygon2, angle) {
                 var rotated = [];
                 angle = angle * Math.PI / 180;
-                for (var i = 0; i < polygon.length; i++) {
-                  var x = polygon[i].x;
-                  var y = polygon[i].y;
+                for (var i = 0; i < polygon2.length; i++) {
+                  var x = polygon2[i].x;
+                  var y = polygon2[i].y;
                   var x1 = x * Math.cos(angle) - y * Math.sin(angle);
                   var y1 = x * Math.sin(angle) + y * Math.cos(angle);
                   rotated.push({ x: x1, y: y1 });
@@ -27263,40 +28723,40 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           GeometryUtil2 = self32.GeometryUtil;
         }
       });
-      function toClipperCoordinates2(polygon) {
+      function toClipperCoordinates2(polygon2) {
         var clone = [];
-        for (var i = 0; i < polygon.length; i++) {
+        for (var i = 0; i < polygon2.length; i++) {
           clone.push({
-            X: polygon[i].x,
-            Y: polygon[i].y
+            X: polygon2[i].x,
+            Y: polygon2[i].y
           });
         }
         return clone;
       }
-      function toNestCoordinates2(polygon, scale) {
+      function toNestCoordinates2(polygon2, scale2) {
         var clone = [];
-        for (var i = 0; i < polygon.length; i++) {
+        for (var i = 0; i < polygon2.length; i++) {
           clone.push({
-            x: polygon[i].X / scale,
-            y: polygon[i].Y / scale
+            x: polygon2[i].X / scale2,
+            y: polygon2[i].Y / scale2
           });
         }
         return clone;
       }
-      function rotatePolygon2(polygon, degrees) {
+      function rotatePolygon2(polygon2, degrees) {
         var rotated = [];
         var angle = degrees * Math.PI / 180;
-        for (var i = 0; i < polygon.length; i++) {
-          var x = polygon[i].x;
-          var y = polygon[i].y;
+        for (var i = 0; i < polygon2.length; i++) {
+          var x = polygon2[i].x;
+          var y = polygon2[i].y;
           var x1 = x * Math.cos(angle) - y * Math.sin(angle);
           var y1 = x * Math.sin(angle) + y * Math.cos(angle);
           rotated.push({ x: x1, y: y1 });
         }
-        if (polygon.children && polygon.children.length > 0) {
+        if (polygon2.children && polygon2.children.length > 0) {
           rotated.children = [];
-          for (var j = 0; j < polygon.children.length; j++) {
-            rotated.children.push(rotatePolygon2(polygon.children[j], degrees));
+          for (var j = 0; j < polygon2.children.length; j++) {
+            rotated.children.push(rotatePolygon2(polygon2.children[j], degrees));
           }
         }
         return rotated;
@@ -27540,8 +29000,8 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
       var len = (a) => Math.hypot(a.x, a.y);
       var unit22 = (a) => mul2(a, 1 / len(a));
       function offsetLoop2(flat, d, hole = false) {
-        const poly = loopPolygon2(flat, { tol: FLAT, keepArcs: true, hole }).filter((p, i, all) => {
-          const q = all[(i + 1) % all.length];
+        const poly = loopPolygon2(flat, { tol: FLAT, keepArcs: true, hole }).filter((p, i, all2) => {
+          const q = all2[(i + 1) % all2.length];
           return Math.hypot(q.x - p.x, q.y - p.y) > EPS2;
         });
         if (!(d > 0)) return [toFlat(poly)];
@@ -27652,8 +29112,8 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           out.push({ x: m.a.x, y: m.a.y, b });
           if (joins[i]) out.push({ x: m.b.x, y: m.b.y, b: joins[i] });
         }
-        return out.filter((p, i, all) => {
-          const q = all[(i + 1) % all.length];
+        return out.filter((p, i, all2) => {
+          const q = all2[(i + 1) % all2.length];
           return Math.hypot(q.x - p.x, q.y - p.y) > EPS2;
         });
       }
@@ -27680,7 +29140,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
       var MODEL = "1F";
       var PAPER = "1B";
       var FIRST = 256;
-      function num(v) {
+      function num3(v) {
         const r = Math.round(v * 1e6) / 1e6;
         if (r === 0) return "0";
         const t = r.toFixed(6).replace(/\.?0+$/, "");
@@ -27734,7 +29194,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           ...rational ? { weights: ctrl.map(([, , w]) => w) } : {}
         };
       }
-      var blockName = (i, id, flip) => `P${i + 1} ${String(id).replace(/[<>/\\":;?*|=`,\r\n]+/g, "_").slice(0, 200)}${flip ? " (turned over)" : ""}`;
+      var blockName2 = (i, id, flip) => `P${i + 1} ${String(id).replace(/[<>/\\":;?*|=`,\r\n]+/g, "_").slice(0, 200)}${flip ? " (turned over)" : ""}`;
       function toDxf2(data2, layout, { sheet, gap: gap22 = 50, blocks = true, frame = true, zones = false, labels = false, splineTolerance, common = data2.settings.commonLine === true, kerf = 0 } = {}) {
         const check2 = checkLayout2(data2, layout);
         if (check2.problems.length) throw new Error(`The layout can't be cut: ${check2.problems[0]}`);
@@ -27753,7 +29213,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         const entity = (type, layer, sub4) => sink.push("0", type, "5", next(), "330", owner, "100", "AcDbEntity", "8", layer, ...sub4);
         const polyline = (layer, points, closed) => {
           const codes = ["100", "AcDbPolyline", "90", String(points.length), "70", closed ? "1" : "0", "43", "0"];
-          for (const p of points) codes.push("10", num(p.x), "20", num(p.y), ...p.b ? ["42", num(p.b)] : []);
+          for (const p of points) codes.push("10", num3(p.x), "20", num3(p.y), ...p.b ? ["42", num3(p.b)] : []);
           entity("LWPOLYLINE", layer, codes);
         };
         const spline = (layer, s, flag) => {
@@ -27784,7 +29244,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           ];
           for (const k of s.knots) codes.push("40", fine(k));
           if (rational) for (const w of s.weights) codes.push("41", fine(w));
-          for (let i = 0; i < n; i++) codes.push("10", num(s.points[2 * i]), "20", num(s.points[2 * i + 1]), "30", "0");
+          for (let i = 0; i < n; i++) codes.push("10", num3(s.points[2 * i]), "20", num3(s.points[2 * i + 1]), "30", "0");
           entity("SPLINE", layer, codes);
         };
         const mover = (part, flip, angle, dx, dy) => {
@@ -27799,7 +29259,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           if (!(kerf > 0)) return { outline: part.outline, holes: part.holes || [] };
           let c = cutOf.get(part.id);
           if (c) return c;
-          const outer = offsetLoop2(part.outline, kerf / 2).sort((a, b) => Math.abs(loopArea(b)) - Math.abs(loopArea(a)));
+          const outer = offsetLoop2(part.outline, kerf / 2).sort((a, b) => Math.abs(loopArea2(b)) - Math.abs(loopArea2(a)));
           const holes = (part.holes || []).flatMap((h) => {
             const o = offsetLoop2(h, kerf / 2, true);
             return o.length ? o : [h];
@@ -27815,15 +29275,15 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         };
         const loop = (flat, at2, flip, layer) => {
           const n = flat.length / 3;
-          const pt = (i) => ({ x: flat[3 * (i % n)], y: flat[3 * (i % n) + 1] });
+          const pt2 = (i) => ({ x: flat[3 * (i % n)], y: flat[3 * (i % n) + 1] });
           const curve = (i) => flat[3 * i + 2];
           if (n === 1) {
-            writeSpline(flat[2], pt(0), pt(0), at2, layer, true);
+            writeSpline(flat[2], pt2(0), pt2(0), at2, layer, true);
             return;
           }
           const hasSpline = [...Array(n).keys()].some((i) => typeof curve(i) === "object");
           if (!hasSpline) {
-            polyline(layer, [...Array(n).keys()].map((i) => ({ ...at2(pt(i).x, pt(i).y), b: flip ? -curve(i) : curve(i) })), true);
+            polyline(layer, [...Array(n).keys()].map((i) => ({ ...at2(pt2(i).x, pt2(i).y), b: flip ? -curve(i) : curve(i) })), true);
             return;
           }
           const start = [...Array(n).keys()].find((i) => typeof curve(i) === "object");
@@ -27832,22 +29292,22 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             const i = (start + k) % n;
             if (typeof curve(i) === "object") {
               if (run.length) {
-                run.push({ ...at2(pt(i).x, pt(i).y), b: 0 });
+                run.push({ ...at2(pt2(i).x, pt2(i).y), b: 0 });
                 if (run.length > 1) polyline(layer, run, false);
               }
               run = [];
-              writeSpline(curve(i), pt(i), pt(i + 1), at2, layer, 0);
+              writeSpline(curve(i), pt2(i), pt2(i + 1), at2, layer, 0);
             } else {
-              run.push({ ...at2(pt(i).x, pt(i).y), b: flip ? -curve(i) : curve(i) });
+              run.push({ ...at2(pt2(i).x, pt2(i).y), b: flip ? -curve(i) : curve(i) });
             }
           }
         };
         const cutLoop = (flat, at2, flip, layer, removed) => {
           const n = flat.length / 3;
-          const pt = (i) => ({ x: flat[3 * (i % n)], y: flat[3 * (i % n) + 1] });
+          const pt2 = (i) => ({ x: flat[3 * (i % n)], y: flat[3 * (i % n) + 1] });
           const curve = (i) => flat[3 * (i % n) + 2];
           const along = (i, t) => {
-            const p = pt(i), q = pt(i + 1);
+            const p = pt2(i), q = pt2(i + 1);
             return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
           };
           const s = removed.findIndex((r) => r.length);
@@ -27870,12 +29330,12 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             const [r0, r1] = k === 0 ? [b, 1] : k === n ? [0, b] : [0, 1];
             if (r1 - r0 <= 1e-12) continue;
             if (typeof c === "object") {
-              flush(pt(i));
-              writeSpline(c, pt(i), pt(i + 1), at2, layer, 0);
+              flush(pt2(i));
+              writeSpline(c, pt2(i), pt2(i + 1), at2, layer, 0);
               continue;
             }
             if (c) {
-              entry(pt(i), flip ? -c : c);
+              entry(pt2(i), flip ? -c : c);
               continue;
             }
             let u = r0;
@@ -27919,7 +29379,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         const block = (part, flip) => {
           const key = `${index.get(part.id)} ${flip}`;
           if (blockOf.has(key)) return blockOf.get(key);
-          const name = blockName(index.get(part.id), part.id, flip), record = next(), text = [];
+          const name = blockName2(index.get(part.id), part.id, flip), record = next(), text = [];
           text.push(
             "0",
             "BLOCK",
@@ -27985,12 +29445,12 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             "2",
             name,
             "10",
-            num(dx),
+            num3(dx),
             "20",
-            num(dy),
+            num3(dy),
             "30",
             "0",
-            ...angle ? ["50", num(angle)] : []
+            ...angle ? ["50", num3(angle)] : []
           ]);
         }
         const used = sheet === void 0 ? Math.max(0, ...placements.map((p) => (p.sheet ?? 0) + 1)) : 1;
@@ -28009,9 +29469,9 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             "100",
             "AcDbText",
             "10",
-            num(x),
+            num3(x),
             "20",
-            num(y),
+            num3(y),
             "30",
             "0",
             "40",
@@ -28021,9 +29481,9 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
             "72",
             "1",
             "11",
-            num(x),
+            num3(x),
             "21",
-            num(y),
+            num3(y),
             "31",
             "0",
             "100",
@@ -28063,7 +29523,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           return joined;
         });
       }
-      function loopArea(flat) {
+      function loopArea2(flat) {
         let a = 0;
         const n = flat.length / 3;
         for (let i = 0; i < n; i++) {
@@ -28087,7 +29547,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         walk(0, pts[0], 1, splineAt2(sp, 1), 0);
         return pts;
       }
-      function skeleton(entities, next, defs = []) {
+      function skeleton(entities2, next, defs = []) {
         const layer = (h, name, color) => [
           "0",
           "LAYER",
@@ -28330,7 +29790,7 @@ ENDTAB"];
           "SECTION",
           "2",
           "ENTITIES",
-          ...entities,
+          ...entities2,
           "0",
           "ENDSEC",
           "0",
@@ -28468,19 +29928,19 @@ ENDTAB"];
         }
         const { width: W2, height: H, margin: M } = data2.settings.sheet;
         const count2 = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
-        const shapes = [];
+        const shapes2 = [];
         const flat = (pts) => pts.map(round2);
         const inUnits = { scale: true };
         for (let page = 0; page < count2; page++) {
-          shapes.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE2, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
-          shapes.push({ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, ...inUnits, page });
-          shapes.push({ kind: "rect", x: M, y: M, w: Math.max(0, W2 - 2 * M), h: Math.max(0, H - 2 * M), stroke: "line", dashed: 6, ...inUnits, page });
+          shapes2.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE2, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
+          shapes2.push({ kind: "rect", x: 0, y: 0, w: W2, h: H, fill: "subtle", stroke: "border", width: 2, ...inUnits, page });
+          shapes2.push({ kind: "rect", x: M, y: M, w: Math.max(0, W2 - 2 * M), h: Math.max(0, H - 2 * M), stroke: "line", dashed: 6, ...inUnits, page });
           const [zone, ...more] = zoneLoops2(data2, page).map((loop) => flat(loop.flatMap((p) => [p.x, p.y])));
-          if (zone) shapes.push({ kind: "polygon", points: zone, holes: more, fill: "text", fillOpacity: 0.15, label: "No-go zone", page });
+          if (zone) shapes2.push({ kind: "polygon", points: zone, holes: more, fill: "text", fillOpacity: 0.15, label: "No-go zone", page });
         }
         const kinds = new Map(data2.parts.map((p, i) => [p.id, i % COLOURS2.length]));
         for (const { c, outline, holes } of outlinesOf2(placed, maxPoints)) {
-          shapes.push({
+          shapes2.push({
             kind: "polygon",
             points: flat(outline),
             holes: holes.map(flat),
@@ -28496,12 +29956,12 @@ ENDTAB"];
           const id = String(c.id);
           const size = Math.min(24, (y1 - y0) * 0.3, (x1 - x0) * 1.6 / Math.max(id.length, 1));
           if (size >= 9)
-            shapes.push({ kind: "text", x: round2((x0 + x1) / 2), y: round2((y0 + y1) / 2 + size * (MIDDLE2 - 0.35)), text: id, size: round2(size), page: c.sheet });
+            shapes2.push({ kind: "text", x: round2((x0 + x1) / 2), y: round2((y0 + y1) / 2 + size * (MIDDLE2 - 0.35)), text: id, size: round2(size), page: c.sheet });
         }
-        const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5e3 - shapes.length);
+        const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5e3 - shapes2.length);
         for (const { sheet, path } of cuts)
-          shapes.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
-        return { shapes, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE2 + H + 8]), zoom: false };
+          shapes2.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
+        return { shapes: shapes2, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE2 + H + 8]), zoom: false };
       }
       var round2 = (v) => Math.round(v * 100) / 100;
       var data = null;
@@ -28544,7 +30004,7 @@ ENDTAB"];
   var MAX_WORKERS = 16;
   var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   var TIMEOUT = Symbol("timeout");
-  function within(promise, ms) {
+  function within2(promise, ms) {
     let timer;
     const late = new Promise((r) => timer = setTimeout(() => r(TIMEOUT), ms));
     return Promise.race([promise, late]).finally(() => clearTimeout(timer));
@@ -28677,7 +30137,7 @@ ENDTAB"];
       when: async (selection) => {
         const key = keyOf2(selection);
         if (judged.key !== key && judgingKey !== key) rejudge(selection);
-        if (judged.key !== key && judging) await within(judging, 150);
+        if (judged.key !== key && judging) await within2(judging, 150);
         return judged.key === key && !judged.result.hide;
       },
       pills,
@@ -28895,10 +30355,10 @@ t than this Nest has. Change it in the settings instead."
       featuresRead = null;
       let what = "features";
       try {
-        const all = await features();
+        const all2 = await features();
         what = "variables";
         const vars = await frcshaper.vars.list();
-        W.features = all.filter((f) => isSheetLayout(f) && !f.suppressed);
+        W.features = all2.filter((f) => isSheetLayout(f) && !f.suppressed);
         W.reads = new Map(W.features.map((f) => [f.handle, exportState(f, vars.find((v) => v.handle === f.handle))]));
         W.readFailed = null;
         return;
@@ -29045,7 +30505,7 @@ t than this Nest has. Change it in the settings instead."
     } else {
       const ended = !!W.ended && !checker.checking;
       const status = statusLine({ use: shown?.use, common: shown?.common, sheets: shown?.sheets ?? 0, tries: W.tries, ms: W.took ?? Date.now() - W.started, units });
-      buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown || W.applying, onClick: () => apply() });
+      buttons.push({ id: "apply", label: "Apply", key: "Enter", disabled: !shown || W.applying, onClick: () => apply2() });
       const stop = () => {
         stopRun("stopped");
         return render({ now: true });
@@ -29108,7 +30568,7 @@ t than this Nest has. Change it in the settings instead."
     W.result = text;
     return render({ now: true });
   }
-  async function apply() {
+  async function apply2() {
     if (W.applying) return result("Wait for the last layout to finish first.");
     const shown = W.shown;
     const feature = W.current;
@@ -29126,7 +30586,7 @@ t than this Nest has. Change it in the settings instead."
       result("Applying\u2026");
       await frcshaper.nameStep("Nest");
       const update = frcshaper.ps.update(feature, { layout: shown.text });
-      const r = await within(update, APPLY_WAIT);
+      const r = await within2(update, APPLY_WAIT);
       if (run === W.runId) W.applied = shown;
       if (r === TIMEOUT) {
         update.then(() => frcshaper.track("apply")).catch(() => {
@@ -29152,7 +30612,7 @@ t than this Nest has. Change it in the settings instead."
     await result(`Emptying ${nameOf2(feature)}'s layout, so it lists its parts again\u2026`);
     try {
       await frcshaper.nameStep("Nest");
-      if (await within(frcshaper.ps.update(feature, { layout: "" }), APPLY_WAIT) === TIMEOUT)
+      if (await within2(frcshaper.ps.update(feature, { layout: "" }), APPLY_WAIT) === TIMEOUT)
         return await result("Onshape is still saving. Press \u21BB in a moment.");
     } catch (e) {
       return await result(dialogOpen(e) ? "Close the open dialog or sketch in Onshape, then try again." : `Couldn't empty the layout: ${why(e)}`);

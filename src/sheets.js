@@ -13,6 +13,8 @@
 //
 // FRCShaper checks only a file's name and format when it is uploaded, so all of it is checked here, whenever it is read.
 
+import { zonesFromDrawing } from "./drawing/zones.ts";
+
 export const SHEET_FORMAT = "nest-sheet 1";
 /** The most sheets kept (and items: mod.json's `max`), those in sets counted: FRCShaper shows a pill's first 30 choices, and the usual sheets are among them. */
 export const MAX_SHEETS = 20;
@@ -370,6 +372,45 @@ export function addSheets(stored, sheets) {
     first ??= put.sheet;
   }
   return { items, sheet: first };
+}
+
+/**
+ * No-go zones from a drawing (DXF or SVG) for a sheet of this size: { zones, said }, or { problem }. One that isn't a circle or an
+ * upright rectangle is its whole box: never less than what is drawn.
+ */
+export function zonesOfDrawing(name, text, { width: W, height: H }) {
+  let drawn;
+  try {
+    drawn = zonesFromDrawing(name, text, { width: W, height: H });
+  } catch (e) {
+    return { problem: String(e?.message ?? e) };
+  }
+  const zones = [];
+  let boxes = 0, outside = 0;
+  for (const { outline, box: b } of drawn.zones) {
+    if (b.x >= W || b.y >= H || b.x + b.width <= 0 || b.y + b.height <= 0) {
+      outside++;
+      continue;
+    }
+    let zone = zoneOf({ outline }, W, H, 0);
+    if (typeof zone === "string") {
+      const [x0, y0, x1, y1] = [b.x, b.y, b.x + Math.max(b.width, ZONE.min), b.y + Math.max(b.height, ZONE.min)];
+      zone = zoneOf({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] }, W, H, 0);
+      boxes++;
+    }
+    zones.push(zone);
+  }
+  const some = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+  if (!zones.length) return { problem: `Its shapes are all outside the sheet, measured from ${drawn.origin === "sheet" ? "the sheet's corner" : "the drawing's origin"}.` };
+  return {
+    zones,
+    said: [
+      `Added "${name}": ${some(zones.length, "zone")}, from ${drawn.origin === "sheet" ? "the corner of its sheet" : "the drawing's origin"}.`,
+      boxes ? `${some(boxes, "shape")} taken as a whole rectangle.` : "",
+      outside ? `${some(outside, "shape")} outside the sheet left out.` : "",
+      drawn.open ? `${some(drawn.open, "open shape")} left out: a zone has to be closed.` : "",
+    ].filter(Boolean).join("\n"),
+  };
 }
 
 /** The stored list with the jobs uploaded on FRCShaper's settings page made sheets, or null: there are none. One that can't be stays, and is said. */

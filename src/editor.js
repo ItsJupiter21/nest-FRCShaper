@@ -156,9 +156,12 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
         return redraw();
       },
     },
-    { id: "open", label: "Upload a sheet or job…", disabled: saving, onClick: (v) => upload(v) },
+    { id: "drawing", label: "From a drawing…", disabled: draft.zones.length >= Sheets.MAX_ZONES, onClick: (v) => fromDrawing(v) },
   ];
-  const titleButtons = [{ id: "files", label: "⚙", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }];
+  const titleButtons = [
+    { id: "open", label: "⇧", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
+    { id: "files", label: "⚙", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() },
+  ];
 
   const spec = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => (panel = null) });
   /** All of it: other fields, or other values in them. */
@@ -308,6 +311,24 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
       said = `Couldn't add it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
     } finally {
       saving = false;
+    }
+    return draw();
+  }
+
+  /** No-go zones from a DXF or SVG, added to the sheet shown (not saved yet: the person looks first). */
+  async function fromDrawing(v) {
+    take(v);
+    const to = draft;
+    const file = await api.files.pick({ accept: ".dxf,.svg" });
+    if (!file) return;
+    if (draft !== to) return;
+    const { zones, said: text, problem } = Sheets.zonesOfDrawing(file.name, file.data, draft);
+    if (problem) said = `"${file.name}" wasn't added. ${problem}`;
+    else if (draft.zones.length + zones.length > Sheets.MAX_ZONES) said = `"${file.name}" wasn't added. It has ${zones.length} zones, and a sheet can have ${Sheets.MAX_ZONES}.`;
+    else {
+      zone = draft.zones.length;
+      draft.zones.push(...zones);
+      said = text;
     }
     return draw();
   }

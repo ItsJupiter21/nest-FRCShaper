@@ -409,3 +409,19 @@ test("a nest-bench job uploaded on the settings page is a sheet in the pill, and
   await world.select(["hf1"]);
   assert.deepEqual((await pill(world)).options.slice(0, 2).map((o) => o.id), ["saved:Offcut", "saved:PC job"]);
 });
+
+test("From a drawing…: a DXF's shapes are added to the sheet shown, and saved with it", async () => {
+  const world = await editor();
+  const dxf = ["0", "SECTION", "2", "ENTITIES", "0", "CIRCLE", "8", "0", "10", "50", "20", "20", "40", "12.5", "0", "ENDSEC", "0", "EOF"].join("\n");
+  await world.press("panel", "add", { name: "PC" });
+  world.nextPick = { file: { name: "clamps.dxf", data: dxf } };
+  await world.press("panel", "drawing");
+  assert.match(world.panel.raw.body, /Added "clamps\.dxf": 1 zone/);
+  assert.equal(field(world, "diameter").value, 25);
+  assert.equal(world.storage.sheets, undefined, "not saved until Save");
+  await world.press("panel", "save");
+  assert.deepEqual(world.storage.sheets[0].zones.map((z) => z.kind), ["strip", "circle"]);
+  world.nextPick = { file: { name: "x.dxf", data: "hello" } };
+  await world.press("panel", "drawing");
+  assert.match(world.panel.raw.body, /"x\.dxf" wasn't added\./);
+});
