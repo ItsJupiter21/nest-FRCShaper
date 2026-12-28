@@ -1,9 +1,10 @@
 // The "Nest on sheets" line as a person uses it, on the test kit's fake (nest-world.js).
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
-import { worldsOf, body } from "./nest-world.js";
+import { worldsOf, body, SHEET } from "./nest-world.js";
 
-const loadNest = worldsOf(afterEach);
+const load = worldsOf(afterEach);
+const loadNest = (opts) => load({ sheets: [SHEET], ...opts });
 const labels = async (world) => (await world.visibleLines()).map((l) => l.label);
 const sheetLayouts = (world) => world.features.filter((f) => f.type === "sheetLayout");
 const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::vd138e20c9f0faae49cf18c91::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
@@ -18,9 +19,8 @@ test("the line: its title follows the picked part's thickness, in the person's u
   await world.select(["hf1"]);
   assert.deepEqual(await labels(world), ["Nest every 0.25 in part on sheets"]);
   const [line] = await world.visibleLines();
-  assert.deepEqual(line.pills.map((p) => p.id), ["sheet", "spacing"]);
-  assert.equal(line.pills[0].options[0].label, "39.4 × 23.6 in");
-  assert.equal(line.pills[1].default, "in:3/8");
+  assert.deepEqual(line.pills.map((p) => p.id), ["use", "sheet"]);
+  assert.equal(line.pills[1].options[0].label, "Usual · 39.4 × 23.6 in");
 });
 
 test("the line with several picks, a part that isn't flat, and different thicknesses", async () => {
@@ -66,11 +66,14 @@ test("several picked parts go in as Sheet layout's parts; 'All … thick' as a t
   assert.equal(sheetLayouts(world)[1].params.pick, "THICKNESS");
 });
 
-test("Custom… spacing: the length typed into the pill, at most 100 mm", async () => {
-  const world = await loadNest({ exportText: "" });
+test("no saved sheets yet: Enter opens the panel on a new one", async () => {
+  const world = await load({ exportText: "" });
   await world.select(["hf1"]);
-  await world.clickLine("nest", { spacing: "mm:4.2" });
-  assert.equal(sheetLayouts(world)[0].params.distance, "4.2 mm");
+  const [line] = await world.visibleLines();
+  assert.deepEqual(line.pills.map((p) => [p.id, p.options.map((o) => o.label)]), [["use", ["New settings…"]]]);
+  await world.clickLine("nest");
+  assert.equal(sheetLayouts(world).length, 0);
+  assert.equal(world.panel.raw.title, "Saved sheets");
 });
 
 test("Onshape refuses Nest's reference: the toolbar's Sheet layout; refused too: the message", async () => {

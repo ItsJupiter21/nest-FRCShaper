@@ -1,7 +1,7 @@
 {
   "id": "nest",
   "name": "Nest",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "apiVersion": 1,
   "description": "Lay out plates on as few sheets as possible, right in your Part Studio.",
   "league": [
@@ -24,52 +24,6 @@
   ],
   "settings": [
     {
-      "id": "sheet",
-      "group": "Sheets",
-      "type": "pick",
-      "label": "Default sheet size",
-      "default": "1000x600",
-      "options": [
-        {
-          "id": "1000x600",
-          "label": "1000 × 600 mm"
-        },
-        {
-          "id": "2x4ft",
-          "label": "2 × 4 ft"
-        },
-        {
-          "id": "2x2ft",
-          "label": "2 × 2 ft"
-        },
-        {
-          "id": "2x3ft",
-          "label": "2 × 3 ft"
-        },
-        {
-          "id": "4x4ft",
-          "label": "4 × 4 ft"
-        },
-        {
-          "id": "4x8ft",
-          "label": "4 × 8 ft"
-        },
-        {
-          "id": "2000x1000",
-          "label": "2000 × 1000 mm"
-        },
-        {
-          "id": "2500x1250",
-          "label": "2500 × 1250 mm"
-        },
-        {
-          "id": "own",
-          "label": "Extra sheet size (old setting, below)"
-        }
-      ],
-      "note": "Used when you have no saved sheets."
-    },
-    {
       "id": "sheets",
       "group": "Sheets",
       "type": "saved",
@@ -82,43 +36,6 @@
         { "format": "nest-layout 3", "name": "job.name", "keep": ["job", "units", "settings"] }
       ],
       "max": 20
-    },
-    {
-      "id": "margin",
-      "group": "Packing",
-      "type": "number",
-      "label": "Margin",
-      "unit": "mm",
-      "min": 0,
-      "max": 200,
-      "default": 10
-    },
-    {
-      "id": "partsInHoles",
-      "group": "Packing",
-      "type": "switch",
-      "label": "Parts in holes",
-      "default": true
-    },
-    {
-      "id": "commonLine",
-      "group": "Packing",
-      "type": "switch",
-      "label": "Common-line cutting",
-      "default": false,
-      "note": "Straight edges of two parts lined up, so one cut does both."
-    },
-    {
-      "id": "kerf",
-      "under": "commonLine",
-      "group": "Packing",
-      "type": "number",
-      "label": "Kerf",
-      "unit": "mm",
-      "min": 0,
-      "max": 20,
-      "default": 0.2,
-      "note": "The cut's width."
     },
     {
       "id": "line",
@@ -195,7 +112,7 @@
         }
       ],
       "default": [],
-      "note": "Use saved sheets instead."
+      "note": "New sheets start with this size."
     }
   ],
   "keys": [

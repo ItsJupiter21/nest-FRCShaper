@@ -11,7 +11,7 @@ import * as L from "./logic.js";
 import { createChecker } from "./checker.js";
 import { createWindow } from "./window.js";
 import { createEditor } from "./editor.js";
-import { exportedZones, offered, readSheets, withoutJobs, zoneRows } from "./sheets.js";
+import { KERF_START, exportedZones, offered, ownSize, readSheets, startOf, withoutJobs, zoneRows } from "./sheets.js";
 import { drawingOf } from "./drawing.js";
 import { engineBytes } from "./engine-bytes.js";
 import { packWorker } from "./gen/pack-worker.js";
@@ -56,7 +56,7 @@ const refRefused = (e) => /invalid type|didn't take that version/i.test(why(e));
 
 // ── Settings and where we are ─────────────────────────────────────────────────────────────────────────────────────────
 
-const SETTING_IDS = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "commonLine", "kerf", "featureLimit", "noOriginCube", "linkedRef"];
+const SETTING_IDS = ["line", "ownSheet", "featureLimit", "noOriginCube", "linkedRef"];
 const settings = {};
 let units = "in";
 
@@ -87,14 +87,10 @@ async function loadSheets() {
     frcshaper.log("Nest: couldn't read the saved sheets", why(e));
   }
 }
-/** What Settings says about packing, for what a sheet or a Sheet layout doesn't say itself. */
-const ownSettings = () => ({ partsInHoles: settings.partsInHoles !== false, commonLine: settings.commonLine === true, kerf: Number(settings.kerf ?? 0.2) });
-const sheetsNow = () => L.sheetsOnOffer(settings.ownSheet);
 
 const editor = createEditor({
   api: frcshaper,
-  kerf: () => ownSettings().kerf,
-  usual: () => ({ margin: Number(settings.margin ?? 10), spacing: L.spacingOf(L.defaultSpacing(units)).mm }),
+  start: () => ({ ...startOf(units), ...ownSize(settings.ownSheet) }),
   read: storedSheets,
   write: (items) => frcshaper.storage.set("sheets", items),
   saved: async () => {
@@ -192,8 +188,6 @@ async function addLine(result) {
         picks: result.parts.length,
         thickness: result.thickness,
         units,
-        sheets: sheetsNow(),
-        sheetDefault: settings.sheet,
         saved: savedSheets,
       })
     : [];
@@ -228,48 +222,42 @@ async function runLine(selection, values) {
   await loadSheets(); // (another tab may have changed one: its zones as they are now)
   const every = result.parts.length === 1 || values.parts === "all";
   const what = { every, thickness: result.thickness, parts: result.parts };
-  if (values.use === L.NEW_SETTINGS || values.sheet === L.NEW_SETTINGS)
-    return editor.open({ use: (sheet) => insertOn(what, offered([sheet])[0]) });
-  const sheet = [...savedSheets, ...sheetsNow()].find((s) => s.id === values.sheet);
+  if (values.use === L.NEW_SETTINGS || !savedSheets.length)
+    return editor.open({ use: (sheet) => insert({ ...what, sheet: offered([sheet])[0] }) });
+  const sheet = savedSheets.find((s) => s.id === values.sheet);
   if (!sheet) {
     await frcshaper.ui.note("That sheet isn't among your saved sheets any more. Pick another one.");
     return;
   }
-  return insertOn(what, sheet, values.spacing);
-}
-
-/** With the sheet's own spacing, else the pill's, else the usual one. */
-function insertOn(what, sheet, pill) {
-  const spacing = L.spacingOf(pill) ?? L.spacingOf(L.defaultSpacing(units));
-  return insert({ ...what, sheet, spacingExpr: sheet.spacing === undefined ? spacing.expr : L.lengthExpr(sheet.spacing) });
+  return insert({ ...what, sheet });
 }
 
 /** Inserts Sheet layout (inside the person's click), waits for its export, and opens the window on it. false: nothing went in. */
-async function insert({ every, thickness, parts, sheet, spacingExpr }) {
+async function insert({ every, thickness, parts, sheet }) {
   const zones = sheet.zones?.length ? sheet.zones : null;
-  const mine = ownSettings();
-  const partsInHoles = sheet.partsInHoles ?? mine.partsInHoles;
-  const commonLine = sheet.commonLine ?? mine.commonLine;
-  const kerf = sheet.kerf ?? mine.kerf;
-  // (without the feature's own boxes, the window goes by the settings)
-  const newer = !!zones || partsInHoles !== mine.partsInHoles || commonLine !== mine.commonLine || (commonLine && kerf !== mine.kerf);
+  const start = startOf(units);
+  const has = (key) => sheet[key] ?? start[key];
+  const partsInHoles = has("partsInHoles"), commonLine = has("commonLine"), kerf = sheet.kerf ?? KERF_START;
+  // (a Sheet layout without boxes for these is packed as a sheet starts)
+  const newer = !!zones || partsInHoles !== start.partsInHoles || commonLine !== start.commonLine;
   const refs = L.layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
   if (!refs.length) {
     await frcshaper.ui.note(
       zones
         ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.`
-        : "Parts in holes or common-line cutting other than in Nest's settings needs a newer Sheet layout than this Nest has. Change it in the settings instead.",
+        : `"${sheet.label}" needs a newer Sheet layout than this Nest has, for its parts in holes or common-line cutting.`,
     );
     return false;
   }
   await frcshaper.nameStep("Nest");
   let feature = null, error = null;
-  for (const { ref, zones: has } of refs) {
+  for (const { ref, zones: boxes } of refs) {
     const params = L.sheetLayoutParams({
-      every, thickness, parts, sheet, spacingExpr,
-      margin: Number(sheet.margin ?? settings.margin ?? 10),
-      ...(zones ? (has === "text" ? { noGoZones: JSON.stringify(zones) } : { zones: zoneRows(zones) }) : {}),
-      ...(has ? { partsInHoles, commonLine, kerf } : {}),
+      every, thickness, parts, sheet,
+      spacingExpr: L.lengthExpr(has("spacing")),
+      margin: has("margin"),
+      ...(zones ? (boxes === "text" ? { noGoZones: JSON.stringify(zones) } : { zones: zoneRows(zones) }) : {}),
+      ...(boxes ? { partsInHoles, commonLine, kerf } : {}),
     });
     try {
       feature = await frcshaper.ps.featureScript(ref, params);
@@ -447,7 +435,7 @@ function startForCurrent() {
     clearRun();
     return;
   }
-  const parsed = parseExport(L.withSettings(state.text, ownSettings()));
+  const parsed = parseExport(L.withSettings(state.text, startOf(units)));
   if (parsed.error) {
     stopRun("stopped");
     clearRun();

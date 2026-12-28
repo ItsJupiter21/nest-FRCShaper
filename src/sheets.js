@@ -6,7 +6,7 @@
 //       { kind: "rectangle", x, y, width, height, repeat? },     x, y: its lower left corner
 //       { kind: "circle", x, y, diameter, repeat? } ] }           x, y: its middle
 //   repeat: { count, stepX, stepY }: that many in a row
-//   and, each only if the sheet has its own (else Nest's setting counts; for the spacing, the Part gap pill's default):
+//   and (older ones may be without: startOf):
 //     margin, spacing (mm), partsInHoles (true or false), commonLine (true or false; true may have its kerf, mm)
 //
 // or a set, several sheets in one file: { format: "nest-sheet 1", name, sheets: [ { name, width, height, zones }, … ] }
@@ -16,18 +16,27 @@
 import { zonesFromDrawing } from "./drawing/zones.ts";
 
 export const SHEET_FORMAT = "nest-sheet 1";
-/** The most sheets kept (and items: mod.json's `max`), those in sets counted: FRCShaper shows a pill's first 30 choices, and the usual sheets are among them. */
+/** The most sheets kept (and items: mod.json's `max`), those in sets counted: FRCShaper shows a pill's first 30 choices. */
 export const MAX_SHEETS = 20;
 /** The most zones on one: FRCShaper shows a field's first 50 choices. */
 export const MAX_ZONES = 50;
-/** mm: a sheet's sides, as the ownSheet setting has them. */
+/** mm: a sheet's sides. */
 export const SIDE = { min: 50, max: 10_000 };
 /** mm: how big a zone may be, and how far from the corner. */
 export const ZONE = { min: 0.1, max: 10_000 };
-/** mm: a sheet's own edge margin (as the setting has it) and spacing (as the pill takes it). */
+/** mm: a sheet's edge margin and spacing. */
 export const MARGIN = { min: 0, max: 200 };
 export const SPACING = { min: 0.1, max: 100 };
 export const KERF = { min: 0, max: 20 };
+/** What a sheet starts with, and has where an older one says nothing: the spacing is 10 mm, or 3/8 in. */
+export const startOf = (units) => ({ margin: 10, spacing: units === "in" ? 9.525 : 10, partsInHoles: true, commonLine: false });
+export const KERF_START = 0.2;
+/** The size in the old "ownSheet" setting ({ width, height }), which a new sheet starts with; {} without a good one. */
+export function ownSize(rows) {
+  const { w, h } = (Array.isArray(rows) && rows[0]) || {};
+  const good = (n) => typeof n === "number" && n >= SIDE.min && n <= SIDE.max;
+  return good(w) && good(h) ? { width: w, height: h } : {};
+}
 export const REPEAT = { min: 2, max: 100 };
 /** A sheet's id in the pill is "saved:" and its name, and FRCShaper cuts ids to 40 characters. */
 const NAME_MAX = 34;
@@ -231,7 +240,7 @@ function hash(text) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-/** The saved sheets as the line offers them (logic.js SHEETS' shape). The ids stay the same, so FRCShaper remembers the choice. */
+/** The saved sheets as the line offers them. The ids stay the same, so FRCShaper remembers the choice. */
 export const offered = (sheets) => {
   const labels = labelsOf(sheets);
   return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones, margin: s.margin, spacing: s.spacing, partsInHoles: s.partsInHoles, commonLine: s.commonLine, kerf: s.kerf }));

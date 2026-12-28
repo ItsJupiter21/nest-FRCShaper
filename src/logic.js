@@ -2,7 +2,6 @@
 // Lengths are mm everywhere, as in the API; `units` ("mm" | "in") is only for what the person reads.
 
 export const IN = 25.4;
-const FT = 12 * IN;
 
 // ── Where the line comes up ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -70,34 +69,9 @@ export const count = (n) => Math.round(n).toLocaleString("en-US");
 
 // ── The pills ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The line's sheets: width along X, height along Y, mm. They all lie with their long side along X, the ft ones too: "2 × 4 ft"
- * is 4 ft wide and 2 ft high. `inches`: what goes into Sheet layout for the ft ones.
- */
-export const SHEETS = [
-  { id: "1000x600", w: 1000, h: 600 },
-  { id: "2x4ft", label: "2 × 4 ft", w: 4 * FT, h: 2 * FT, inches: [48, 24] },
-  { id: "2x2ft", label: "2 × 2 ft", w: 2 * FT, h: 2 * FT, inches: [24, 24] },
-  { id: "2x3ft", label: "2 × 3 ft", w: 3 * FT, h: 2 * FT, inches: [36, 24] },
-  { id: "4x4ft", label: "4 × 4 ft", w: 4 * FT, h: 4 * FT, inches: [48, 48] },
-  { id: "4x8ft", label: "4 × 8 ft", w: 8 * FT, h: 4 * FT, inches: [96, 48] },
-  { id: "2000x1000", w: 2000, h: 1000 },
-  { id: "2500x1250", w: 2500, h: 1250 },
-];
-
-/** A sheet's name: the ft ones keep theirs; mm ones in the person's units ("1000 × 600", "39.4 × 23.6 in"). */
-export function sheetLabel(sheet, units) {
-  if (sheet.label) return sheet.label;
-  return units === "in" ? `${trim(sheet.w / IN, 1)} × ${trim(sheet.h / IN, 1)} in` : `${trim(sheet.w, 1)} × ${trim(sheet.h, 1)}`;
-}
-
-/** The sheets on offer beside the saved ones: the fixed ones and the person's own (Settings), if any. */
-export function sheetsOnOffer(own) {
-  const row = Array.isArray(own) ? own[0] : null;
-  const w = Number(row?.w), h = Number(row?.h);
-  const ok = w >= 50 && w <= 10000 && h >= 50 && h <= 10000;
-  return [...SHEETS, ...(ok ? [{ id: "own", w, h }] : [])];
-}
+/** A sheet's size in the person's units: "1000 × 600", "39.4 × 23.6 in". */
+export const sheetLabel = ({ w, h }, units) =>
+  units === "in" ? `${trim(w / IN, 1)} × ${trim(h / IN, 1)} in` : `${trim(w, 1)} × ${trim(h, 1)}`;
 
 /**
  * The references to try for Sheet layout. `released`: Nest's own, newest first, each { ref, zones: false for one from before no-go
@@ -119,38 +93,6 @@ export function zonesIn(text) {
   }
 }
 
-/** Spacing: metric in mm, imperial in inches (shown as fractions). */
-export const SPACING_MM = [2, 3, 5, 7, 10, 12, 15, 20];
-export const SPACING_IN = [
-  [1, 16],
-  [1, 8],
-  [3, 16],
-  [1, 4],
-  [3, 8],
-  [1, 2],
-  [5, 8],
-  [3, 4],
-];
-export const MAX_CUSTOM_SPACING = 100;
-
-export function spacingOptions(units) {
-  const opts =
-    units === "in"
-      ? SPACING_IN.map(([n, d]) => ({ id: `in:${n}/${d}`, label: `${n}/${d}"` }))
-      : SPACING_MM.map((n) => ({ id: `mm:${n}`, label: `${n} mm` }));
-  return [...opts, { id: "custom", label: "Custom…", typed: true }];
-}
-export const defaultSpacing = (units) => (units === "in" ? "in:3/8" : "mm:10");
-
-/** A spacing pill's value as mm and as the expression Sheet layout gets: { mm, expr }, or null for anything else. */
-export function spacingOf(id) {
-  let m = /^mm:([\d.]+)$/.exec(id ?? ""); // (one of the pill's, or a length typed into it)
-  if (m && Number(m[1]) <= MAX_CUSTOM_SPACING) return { mm: Number(m[1]), expr: `${m[1]} mm` };
-  m = /^in:(\d+)\/(\d+)$/.exec(id ?? "");
-  if (m) return { mm: (Number(m[1]) * 254) / (Number(m[2]) * 10), expr: `(${m[1]}/${m[2]}) in` };
-  return null;
-}
-
 /** A length in mm as an expression for Onshape ("12.7 mm"): to the nanometre, so inch values stay exact. */
 export const lengthExpr = (mm) => `${trim(mm, 6)} mm`;
 
@@ -165,11 +107,8 @@ export function savedLabel(sheet, units) {
   return all.find((s) => s.length <= 60) ?? sheet.label;
 }
 
-/**
- * The pills for the picked parts (Parts only with 2+ picked). With `saved` sheets: saved settings or
- * new ones, and which saved sheet; no Part gap pill, as a sheet has its own. Without: `sheets`, with new settings last, and the spacing.
- */
-export function linePills({ picks, thickness, units, sheets, sheetDefault, saved = [] }) {
+/** The pills for the picked parts (Parts only with 2+ picked): saved settings or new ones, and which saved sheet. Without `saved` sheets, new ones. */
+export function linePills({ picks, thickness, units, saved = [] }) {
   const pills = [];
   if (picks >= 2)
     pills.push({
@@ -181,19 +120,14 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault, saved
       ],
       default: "these",
     });
-  if (saved.length) {
-    const use = [{ id: "saved", label: "Use saved settings" }, { id: NEW_SETTINGS, label: "New settings…" }];
-    const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units) }));
-    return [...pills, { id: "use", label: "Settings", options: use, default: "saved" }, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
-  }
-  pills.push({
-    id: "sheet",
-    label: "Sheet",
-    options: [...sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })), { id: NEW_SETTINGS, label: "New settings…" }],
-    default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id,
-  });
-  pills.push({ id: "spacing", label: "Part gap", options: spacingOptions(units), default: defaultSpacing(units), max: MAX_CUSTOM_SPACING });
-  return pills;
+  const fresh = { id: NEW_SETTINGS, label: "New settings…" };
+  if (!saved.length) return [...pills, { id: "use", label: "Settings", options: [fresh], default: NEW_SETTINGS }];
+  const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units) }));
+  return [
+    ...pills,
+    { id: "use", label: "Settings", options: [{ id: "saved", label: "Use saved settings" }, fresh], default: "saved" },
+    { id: "sheet", label: "Select sheet", options, default: options[0].id },
+  ];
 }
 
 /**
@@ -204,8 +138,8 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault, saved
 export function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, noGoZones, partsInHoles, commonLine, kerf }) {
   const params = {
     pick: every ? "THICKNESS" : "PICK",
-    width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
-    height: sheet.inches ? `${sheet.inches[1]} in` : lengthExpr(sheet.h),
+    width: lengthExpr(sheet.w),
+    height: lengthExpr(sheet.h),
     margin: lengthExpr(margin),
     distance: spacingExpr,
     layout: "",
@@ -242,7 +176,7 @@ export function exportState(feature, variable) {
 
 /**
  * The export as nest-pack gets it: its own `partsInHoles` and `commonLine` (with its `kerf`) where it has them; otherwise the
- * settings', the export then passed on as `nest-layout 4`. Gives an object for parseExport, or the text as it was when it isn't JSON (parseExport says why).
+ * ones given, the export then passed on as `nest-layout 4`. Gives an object for parseExport, or the text as it was when it isn't JSON (parseExport says why).
  */
 export function withSettings(text, { partsInHoles, commonLine, kerf }) {
   let data;

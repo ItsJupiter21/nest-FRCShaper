@@ -4,7 +4,6 @@ import * as Sheets from "./sheets.js";
 
 const NEW = "new"; // the Sheet field's choice for one that isn't saved yet (a saved one is "s0", "s1", …)
 const FRESH = { set: "", name: "", width: 1000, height: 600, zones: [] };
-const CHOICE = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
 const ZONES = {
   strip: { kind: "strip", side: "right", depth: 100 },
   rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
@@ -12,16 +11,22 @@ const ZONES = {
 };
 
 /**
- * `api`: frcshaper. `kerf()`: the setting's, for a sheet that starts to have its own. `usual()`: the { margin, spacing } (mm) of a sheet without its own. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved()`: a sheet was saved or removed.
+ * `api`: frcshaper. `start()`: the margin, spacing, … a new sheet starts with (sheets.js startOf), and one without them has. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved()`: a sheet was saved or removed.
  */
-export function createEditor({ api, kerf, usual, read, write, saved }) {
+export function createEditor({ api, start, read, write, saved }) {
+  /** A sheet with all it can have: a new one, or a saved one, which may be without some. */
+  const fresh = (sheet) => {
+    const all = structuredClone({ ...FRESH, ...start(), ...sheet });
+    if (all.commonLine) all.kerf ??= Sheets.KERF_START;
+    return all;
+  };
   let panel = null;
   let sheets = [];
   let keys = []; // the saved sheets' keys (sheets.js keyOf), in the Sheet field's order
   let broken = [];
   let was = null; // the key of the saved sheet being changed; null for a new one
-  let draft = structuredClone(FRESH);
-  let base = structuredClone(FRESH); // the draft as it was saved (or a new one, as it starts)
+  let draft = fresh();
+  let base = fresh(); // the draft as it was saved (or a new one, as it starts)
   const kept = new Map(); // unsaved changes to the sheets not shown: the saved sheet's key (null: the new one) → { draft, base, zone }
   let zone = -1;
   let said = "";
@@ -38,7 +43,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
     const mine = kept.get(was);
     if (mine) ({ draft, base, zone } = mine);
     else {
-      draft = structuredClone({ ...FRESH, ...sheet });
+      draft = fresh(sheet);
       base = structuredClone(draft);
       zone = draft.zones.length ? 0 : -1;
     }
@@ -48,21 +53,18 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
   const mm = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
   const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
 
-  let shownUsual = usual();
   function fields() {
-    shownUsual = usual();
     const out = [
       pick("which", "Sheet", was === null ? NEW : `s${keys.indexOf(was)}`, { ...Object.fromEntries(Sheets.labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
       { id: "name", type: "text", label: "Name", value: draft.name },
       { id: "set", type: "text", label: "Set (optional)", value: draft.set },
       mm("width", "Width", draft.width, Sheets.SIDE),
       mm("height", "Height", draft.height, Sheets.SIDE),
-      // (what a new layout gets: the sheet's own only once the person changes it)
-      mm("margin", "Margin", draft.margin ?? shownUsual.margin, Sheets.MARGIN),
-      mm("spacing", "Part gap", draft.spacing ?? shownUsual.spacing, Sheets.SPACING),
-      pick("holes", "Parts in holes", draft.partsInHoles === undefined ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
-      pick("common", "Common-line cutting", draft.commonLine === undefined ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
-      ...(draft.commonLine ? [mm("kerf", "Kerf", draft.kerf ?? kerf(), Sheets.KERF)] : []),
+      mm("margin", "Margin", draft.margin, Sheets.MARGIN),
+      mm("spacing", "Part gap", draft.spacing, Sheets.SPACING),
+      { id: "holes", type: "switch", label: "Parts in holes", value: draft.partsInHoles },
+      { id: "common", type: "switch", label: "Common-line cutting", value: draft.commonLine },
+      ...(draft.commonLine ? [mm("kerf", "Kerf", draft.kerf, Sheets.KERF)] : []),
     ];
     const z = draft.zones[zone];
     if (!z) return out;
@@ -141,7 +143,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
         const copy = structuredClone(draft);
         putAway();
         was = null;
-        base = structuredClone(FRESH);
+        base = fresh();
         draft = { ...copy, name: `${copy.name} copy` };
         said = "A copy: change it, then Save.";
         return draw();
@@ -178,20 +180,16 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
     put(draft, "set", v.set);
     put(draft, "width", v.width);
     put(draft, "height", v.height);
+    put(draft, "margin", v.margin);
+    put(draft, "spacing", v.spacing);
     let other = false;
-    for (const key of ["margin", "spacing"])
-      if (typeof v[key] === "number" && (draft[key] !== undefined || Math.abs(v[key] - shownUsual[key]) > 1e-3)) draft[key] = v[key];
-    const choice = (key, c) => {
-      if (c === "setting") delete draft[key];
-      else if (Object.hasOwn(CHOICE, c ?? "")) draft[key] = c === "yes";
-    };
-    choice("partsInHoles", v.holes);
-    const had = !!draft.commonLine;
-    choice("commonLine", v.common);
-    if (had !== !!draft.commonLine) other = true;
-    else if (had) put(draft, "kerf", v.kerf);
+    put(draft, "partsInHoles", v.holes);
+    if (typeof v.common === "boolean" && v.common !== draft.commonLine) {
+      draft.commonLine = v.common;
+      other = true;
+    } else if (draft.commonLine) put(draft, "kerf", v.kerf);
     if (!draft.commonLine) delete draft.kerf;
-    else draft.kerf ??= kerf();
+    else draft.kerf ??= Sheets.KERF_START;
     const z = draft.zones[zone];
     // (values of another zone's fields, from before the panel showed this one's, aren't this one's)
     if (z && v.zone === `z${zone}`) {
@@ -247,7 +245,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
     if (was === null) return;
     if (!keys.includes(was)) {
       // (removed on the settings page: what is shown can be saved again, as a new one)
-      if (unsaved() && !kept.has(null)) [was, base] = [null, structuredClone(FRESH)];
+      if (unsaved() && !kept.has(null)) [was, base] = [null, fresh()];
       else show(null);
     } else if (!unsaved()) show(was);
   }
@@ -275,7 +273,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
         await write(put.items);
         kept.delete(was);
         was = Sheets.keyOf(put.sheet);
-        draft = structuredClone({ ...FRESH, ...put.sheet });
+        draft = fresh(put.sheet);
         base = structuredClone(draft);
         await load();
         said = `Saved. "${draft.name}" is in the Sheet choices now.`;
@@ -371,6 +369,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
       use = then;
       await load();
       refresh();
+      if (was === null && !unsaved()) base = structuredClone((draft = fresh())); // (the units may have been another's)
       if (use && was !== null) {
         putAway();
         show(null);

@@ -39,7 +39,7 @@ test("making a sheet with zones: the panel's fields follow the zone, Save puts i
   await world.press("panel", "save", { x: 20, count: 4, stepX: 150 });
   assert.match(world.panel.raw.body, /Saved\./);
   assert.deepEqual(world.storage.sheets, [
-    { ...PC, zones: [PC.zones[0], { kind: "circle", x: 20, y: 25, diameter: 20, repeat: { count: 4, stepX: 150, stepY: 0 } }] },
+    { ...PC, margin: 10, spacing: 10, partsInHoles: true, commonLine: false, zones: [PC.zones[0], { kind: "circle", x: 20, y: 25, diameter: 20, repeat: { count: 4, stepX: 150, stepY: 0 } }] },
   ]);
   await world.select(["hf1"]);
   assert.deepEqual((await pill(world)).options.map((o) => [o.id, o.label]), [["saved:PC sheet", "PC sheet · 1000 × 600, 2 no-go zones"]]);
@@ -156,7 +156,8 @@ test("a sheet with zones goes into the newest Sheet layout as rows, never into o
   await upload(world, [PC]);
   await world.select(["hf1"]);
   await world.clickLine("nest", { sheet: "saved:PC sheet" });
-  await world.setSettings({ linkedRef: "My sheet layout", partsInHoles: false });
+  await upload(world, [{ ...PC, partsInHoles: false }]);
+  await world.setSettings({ linkedRef: "My sheet layout" });
   await world.clickLine("nest", { sheet: "saved:PC sheet" });
   assert.deepEqual(world.refs.map((ref) => ref.includes(V35)), [true, false]);
   for (const f of inserted(world)) assert.deepEqual(f.params.zones, [{ zoneKind: "STRIP", zoneSide: "RIGHT", zoneDepth: "200 mm" }]);
@@ -173,19 +174,21 @@ test("Sheet layout went in but exports no zones: nothing is packed", async () =>
   assert.equal(world.live("pack").length, 0);
 });
 
-test("the person's own sheet and their default stay in the pill without saved sheets", async () => {
-  const world = await loadNest();
-  await world.setSettings({ ownSheet: [{ w: 600, h: 1200 }], sheet: "own" });
+test("a new sheet starts with the size in the old own sheet setting, and in inches with 3/8 in", async () => {
+  const world = await loadNest({ exportText: "", units: "in" });
+  await world.setSettings({ ownSheet: [{ w: 600, h: 1200 }] });
   await world.select(["hf1"]);
-  assert.equal((await pill(world)).default, "own");
+  await world.clickLine("nest");
+  assert.deepEqual(["width", "height", "spacing"].map((id) => field(world, id).value), [600, 1200, 9.525]);
+  await world.press("panel", "save", { name: "Mine" });
+  assert.deepEqual([inserted(world)[0].params.width, inserted(world)[0].params.distance], ["600 mm", "9.525 mm"]);
 });
 
 async function fresh(opts = {}, items = [PC]) {
   const world = await loadNest({ exportText: "", ...opts });
   await upload(world, items);
-  await world.setSettings({ margin: 7 });
   await world.select(["hf1", "hf2"]);
-  await world.clickLine("nest", items.length ? { use: "new" } : { sheet: "new" });
+  await world.clickLine("nest", { use: "new" });
   return world;
 }
 const saveLabel = (world) => world.panel.raw.buttons.find((b) => b.id === "save").label;
@@ -194,11 +197,11 @@ test("New settings…: the panel on a new sheet; Save and nest saves it and puts
   for (const items of [[PC], []]) {
     const world = await fresh({}, items);
     assert.equal(inserted(world).length, 0);
-    assert.deepEqual([field(world, "name").value, field(world, "margin").value, saveLabel(world)], ["", 7, "Save and nest"]);
+    assert.deepEqual([field(world, "name").value, field(world, "margin").value, saveLabel(world)], ["", 10, "Save and nest"]);
     await world.press("panel", "save", { name: "Wood", width: 1200, height: 800, spacing: 4.2 });
     assert.deepEqual(world.storage.sheets.map((s) => s.name), [...items.map((s) => s.name), "Wood"]);
     const { params } = inserted(world)[0];
-    assert.deepEqual([params.width, params.height, params.distance, params.margin, params.items.length], ["1200 mm", "800 mm", "4.2 mm", "7 mm", 2]);
+    assert.deepEqual([params.width, params.height, params.distance, params.margin, params.items.length], ["1200 mm", "800 mm", "4.2 mm", "10 mm", 2]);
     assert.equal(world.panel, null);
   }
 });
@@ -279,54 +282,49 @@ test("storage is full: said, and what was being changed is still there", async (
   assert.equal(field(world, "name").value, "PC");
 });
 
-test("a sheet's own edge margin, spacing and parts in holes go in; one without them takes the settings and the usual spacing", async () => {
+test("a sheet's own edge margin, spacing and parts in holes go in; one without them gets what a new one starts with", async () => {
   const world = await loadNest({ exportText: "" });
   await upload(world, [{ ...PLAIN, margin: 0, spacing: 9.525, partsInHoles: false }, { ...PLAIN, name: "Plain" }]);
-  await world.setSettings({ margin: 7, partsInHoles: true });
   await world.select(["hf1"]);
   await world.clickLine("nest", { sheet: "saved:Offcut" });
   await world.clickLine("nest", { sheet: "saved:Plain" });
   const got = inserted(world).map((f) => [f.params.margin, f.params.distance, f.params.partsInHoles]);
-  assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["7 mm", "10 mm", true]]);
+  assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["10 mm", "10 mm", true]]);
 });
 
-test("the panel shows the margin and part gap a new layout gets; they are the sheet's own once changed", async () => {
-  const world = await editor();
-  assert.deepEqual([field(world, "margin").value, field(world, "spacing").value], [10, 10]);
-  await world.press("panel", "save", { name: "A", margin: 10, spacing: 10 });
-  assert.deepEqual(Object.keys(world.storage.sheets[0]), ["format", "name", "width", "height", "zones"]);
-  await world.press("panel", "save", { margin: 0, spacing: 6, holes: "no" });
-  const { margin, spacing, partsInHoles } = world.storage.sheets[0];
-  assert.deepEqual([margin, spacing, partsInHoles], [0, 6, false]);
+test("a saved sheet has all its own values, and an older one gets them when it is saved again", async () => {
+  const world = await loadNest(withPlates("", { exportText: "" }));
+  await upload(world, [PLAIN]);
+  await world.pressKey("nest");
+  await world.press("window", "sheets");
+  assert.deepEqual(["margin", "spacing", "holes", "common"].map((id) => field(world, id).value), [10, 10, true, false]);
+  await world.press("panel", "save", { margin: 0, spacing: 6, holes: false });
+  const { margin, spacing, partsInHoles, commonLine } = world.storage.sheets[0];
+  assert.deepEqual([margin, spacing, partsInHoles, commonLine], [0, 6, false, false]);
   await world.press("panel", "save", { spacing: "" });
   assert.match(world.panel.raw.body, /Not saved: Part gap is empty/);
-  // back at the usual ones, they stay its own
-  await world.press("panel", "save", { margin: 10, spacing: 10, holes: "setting" });
-  const again = world.storage.sheets[0];
-  assert.deepEqual([again.margin, again.spacing, "partsInHoles" in again], [10, 10, false]);
 });
 
-test("common-line cutting: a sheet's own goes in with its kerf, or the setting's", async () => {
+test("common-line cutting: a sheet's own goes in with its kerf, or the usual one", async () => {
   const world = await loadNest({ exportText: "" });
   await upload(world, [{ ...PLAIN, commonLine: true, kerf: 4 }, { ...PLAIN, name: "B", commonLine: true }, { ...PLAIN, name: "C" }]);
   await world.select(["hf1"]);
-  await world.setSettings({ kerf: 3 });
   for (const sheet of ["saved:Offcut", "saved:B", "saved:C"]) await world.clickLine("nest", { sheet });
   assert.deepEqual(inserted(world).map((f) => [f.params.commonLine, f.params.kerf]), [
-    [true, "4 mm"], [true, "3 mm"], [false, undefined],
+    [true, "4 mm"], [true, "0.2 mm"], [false, undefined],
   ]);
 });
 
-test("common-line cutting in the panel: Yes starts at the setting's kerf; back to the settings takes both off", async () => {
+test("common-line cutting in the panel: its Kerf shows while it is on, and goes with it", async () => {
   const world = await editor();
-  await world.setSettings({ kerf: 3 });
-  await world.type("panel", { name: "A", common: "yes" });
-  assert.equal(field(world, "kerf").value, 3);
+  await world.type("panel", { name: "A", common: true });
+  assert.equal(field(world, "kerf").value, 0.2);
   await world.press("panel", "save", { kerf: 4 });
   assert.deepEqual([world.storage.sheets[0].commonLine, world.storage.sheets[0].kerf], [true, 4]);
-  await world.type("panel", { common: "setting" });
+  await world.type("panel", { common: false });
+  assert.equal(field(world, "kerf"), undefined);
   await world.press("panel", "save");
-  assert.deepEqual(Object.keys(world.storage.sheets[0]), ["format", "name", "width", "height", "zones"]);
+  assert.deepEqual([world.storage.sheets[0].commonLine, world.storage.sheets[0].kerf], [false, undefined]);
 });
 
 test("common-line cutting all the way, beside a blocked side: shared cuts drawn, counted, in the DXF, and applied", { timeout: 60_000 }, async () => {

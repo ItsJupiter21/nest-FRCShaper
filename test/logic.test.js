@@ -36,49 +36,26 @@ test("where the line comes up: the feature limit and the Origin Cube", () => {
   assert.equal(L.placeAllows([{ name: "Origin Cube 1", type: "originCube" }], { noOriginCube: false }), true);
 });
 
-test("sheets: mm ones in the person's units, ft ones by name, the person's own added", () => {
-  assert.equal(L.sheetLabel(L.SHEETS[0], "mm"), "1000 × 600");
-  assert.equal(L.sheetLabel(L.SHEETS[0], "in"), "39.4 × 23.6 in");
-  assert.equal(L.sheetLabel(L.SHEETS[1], "in"), "2 × 4 ft");
-  // long side along X: "2 × 4 ft" is 4 ft wide and 2 ft high
-  for (const s of L.SHEETS) assert.ok(s.w >= s.h, s.id);
-  const ft = (id) => L.SHEETS.filter((s) => s.id === id).map((s) => [s.label, Math.round(s.w / 3.048) / 100, Math.round(s.h / 3.048) / 100, ...s.inches])[0];
-  assert.deepEqual(ft("2x4ft"), ["2 × 4 ft", 4, 2, 48, 24]);
-  assert.deepEqual(ft("2x3ft"), ["2 × 3 ft", 3, 2, 36, 24]);
-  assert.deepEqual(ft("4x8ft"), ["4 × 8 ft", 8, 4, 96, 48]);
-  // the person's own stays as they typed it
-  assert.deepEqual(L.sheetsOnOffer([{ w: 600, h: 1200 }]).at(-1), { id: "own", w: 600, h: 1200 });
-  assert.equal(L.sheetsOnOffer([]).length, 8);
-  assert.equal(L.sheetsOnOffer([{ w: 1200, h: 800 }]).at(-1).id, "own");
-  assert.equal(L.sheetsOnOffer([{ w: 20, h: 800 }]).length, 8); // under 50 mm: not a sheet
+test("a sheet's size, in the person's units", () => {
+  assert.equal(L.sheetLabel({ w: 1000, h: 600 }, "mm"), "1000 × 600");
+  assert.equal(L.sheetLabel({ w: 1000, h: 600 }, "in"), "39.4 × 23.6 in");
 });
 
-test("spacing: metric and imperial lists, their defaults, exact expressions", () => {
-  assert.deepEqual(L.spacingOptions("mm").map((o) => o.label), ["2 mm", "3 mm", "5 mm", "7 mm", "10 mm", "12 mm", "15 mm", "20 mm", "Custom…"]);
-  assert.deepEqual(L.spacingOptions("in").map((o) => o.label), ['1/16"', '1/8"', '3/16"', '1/4"', '3/8"', '1/2"', '5/8"', '3/4"', "Custom…"]);
-  assert.equal(L.defaultSpacing("mm"), "mm:10");
-  assert.equal(L.defaultSpacing("in"), "in:3/8");
-  assert.deepEqual(L.spacingOf("in:3/8"), { mm: 9.525, expr: "(3/8) in" });
-  assert.deepEqual(L.spacingOf("mm:7"), { mm: 7, expr: "7 mm" });
-  assert.equal(L.spacingOf("custom"), null);
-});
-
-test("the pills: Parts only with 2+ picked, the Sheet pill starts on the setting", () => {
-  const one = L.linePills({ picks: 1, thickness: 6.35, units: "mm", sheets: L.SHEETS, sheetDefault: "4x8ft" });
-  assert.deepEqual(one.map((p) => p.id), ["sheet", "spacing"]);
-  assert.equal(one[0].default, "4x8ft");
-  const two = L.linePills({ picks: 2, thickness: 6.35, units: "in", sheets: L.SHEETS, sheetDefault: "own" });
+test("the pills: Parts only with 2+ picked; without saved sheets only new settings", () => {
+  const saved = [{ id: "saved:A", label: "A", w: 1000, h: 600 }];
+  assert.deepEqual(L.linePills({ picks: 1, thickness: 6.35, units: "mm", saved }).map((p) => p.id), ["use", "sheet"]);
+  const two = L.linePills({ picks: 2, thickness: 6.35, units: "in" });
+  assert.deepEqual(two.map((p) => [p.id, p.default]), [["parts", "these"], ["use", "new"]]);
   assert.deepEqual(two[0].options.map((o) => o.label), ["These 2 parts", "All 0.25 in thick"]);
-  assert.equal(two[1].default, "1000x600"); // no own sheet set: the first
 });
 
 test("Sheet layout's parameters", () => {
-  const every = L.sheetLayoutParams({ every: true, thickness: 6.35, parts: ["p1"], sheet: L.SHEETS[0], spacingExpr: "10 mm", margin: 10 });
+  const every = L.sheetLayoutParams({ every: true, thickness: 6.35, parts: ["p1"], sheet: { w: 1000, h: 600 }, spacingExpr: "10 mm", margin: 10 });
   assert.deepEqual(every, { pick: "THICKNESS", thickness: "6.35 mm", width: "1000 mm", height: "600 mm", margin: "10 mm", distance: "10 mm", layout: "" });
-  const picked = L.sheetLayoutParams({ every: false, thickness: 6.35, parts: ["p1", "p2"], sheet: L.SHEETS[5], spacingExpr: "(3/8) in", margin: 12.7 });
+  const picked = L.sheetLayoutParams({ every: false, thickness: 6.35, parts: ["p1", "p2"], sheet: { w: 2438.4, h: 1219.2 }, spacingExpr: "9.525 mm", margin: 12.7 });
   assert.deepEqual(picked.items, [{ part: "p1", copies: 1 }, { part: "p2", copies: 1 }]);
-  assert.equal(picked.width, "96 in");
-  assert.equal(picked.height, "48 in");
+  assert.equal(picked.width, "2438.4 mm");
+  assert.equal(picked.height, "1219.2 mm");
   assert.equal(picked.margin, "12.7 mm");
   assert.equal(picked.thickness, undefined);
 });

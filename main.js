@@ -12923,7 +12923,6 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
 
   // src/logic.js
   var IN = 25.4;
-  var FT = 12 * IN;
   var MAX_THICKNESS = 20.6;
   var MIN_WIDTH_RATIO = 4;
   var SAME_THICKNESS = 0.01;
@@ -12957,26 +12956,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     return units2 === "in" ? `${trim(mm2 / IN, places)} in` : `${trim(mm2, places)} mm`;
   }
   var count = (n) => Math.round(n).toLocaleString("en-US");
-  var SHEETS = [
-    { id: "1000x600", w: 1e3, h: 600 },
-    { id: "2x4ft", label: "2 \xD7 4 ft", w: 4 * FT, h: 2 * FT, inches: [48, 24] },
-    { id: "2x2ft", label: "2 \xD7 2 ft", w: 2 * FT, h: 2 * FT, inches: [24, 24] },
-    { id: "2x3ft", label: "2 \xD7 3 ft", w: 3 * FT, h: 2 * FT, inches: [36, 24] },
-    { id: "4x4ft", label: "4 \xD7 4 ft", w: 4 * FT, h: 4 * FT, inches: [48, 48] },
-    { id: "4x8ft", label: "4 \xD7 8 ft", w: 8 * FT, h: 4 * FT, inches: [96, 48] },
-    { id: "2000x1000", w: 2e3, h: 1e3 },
-    { id: "2500x1250", w: 2500, h: 1250 }
-  ];
-  function sheetLabel(sheet, units2) {
-    if (sheet.label) return sheet.label;
-    return units2 === "in" ? `${trim(sheet.w / IN, 1)} \xD7 ${trim(sheet.h / IN, 1)} in` : `${trim(sheet.w, 1)} \xD7 ${trim(sheet.h, 1)}`;
-  }
-  function sheetsOnOffer(own2) {
-    const row = Array.isArray(own2) ? own2[0] : null;
-    const w = Number(row?.w), h = Number(row?.h);
-    const ok = w >= 50 && w <= 1e4 && h >= 50 && h <= 1e4;
-    return [...SHEETS, ...ok ? [{ id: "own", w, h }] : []];
-  }
+  var sheetLabel = ({ w, h }, units2) => units2 === "in" ? `${trim(w / IN, 1)} \xD7 ${trim(h / IN, 1)} in` : `${trim(w, 1)} \xD7 ${trim(h, 1)}`;
   function layoutRefs({ released, linked, byName, zones }) {
     if (linked) return [{ ref: linked, zones: zones ? "rows" : false }];
     const own2 = released.filter((r) => r.zones || !zones);
@@ -12989,30 +12969,6 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       return 0;
     }
   }
-  var SPACING_MM = [2, 3, 5, 7, 10, 12, 15, 20];
-  var SPACING_IN = [
-    [1, 16],
-    [1, 8],
-    [3, 16],
-    [1, 4],
-    [3, 8],
-    [1, 2],
-    [5, 8],
-    [3, 4]
-  ];
-  var MAX_CUSTOM_SPACING = 100;
-  function spacingOptions(units2) {
-    const opts = units2 === "in" ? SPACING_IN.map(([n, d]) => ({ id: `in:${n}/${d}`, label: `${n}/${d}"` })) : SPACING_MM.map((n) => ({ id: `mm:${n}`, label: `${n} mm` }));
-    return [...opts, { id: "custom", label: "Custom\u2026", typed: true }];
-  }
-  var defaultSpacing = (units2) => units2 === "in" ? "in:3/8" : "mm:10";
-  function spacingOf(id) {
-    let m = /^mm:([\d.]+)$/.exec(id ?? "");
-    if (m && Number(m[1]) <= MAX_CUSTOM_SPACING) return { mm: Number(m[1]), expr: `${m[1]} mm` };
-    m = /^in:(\d+)\/(\d+)$/.exec(id ?? "");
-    if (m) return { mm: Number(m[1]) * 254 / (Number(m[2]) * 10), expr: `(${m[1]}/${m[2]}) in` };
-    return null;
-  }
   var lengthExpr = (mm2) => `${trim(mm2, 6)} mm`;
   var NEW_SETTINGS = "new";
   function savedLabel(sheet, units2) {
@@ -13021,7 +12977,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     const all2 = [`${sheet.label} \xB7 ${size}${n ? `, ${n} no-go zone${n > 1 ? "s" : ""}` : ""}`, `${sheet.label} \xB7 ${size}`, sheet.label];
     return all2.find((s) => s.length <= 60) ?? sheet.label;
   }
-  function linePills({ picks, thickness, units: units2, sheets, sheetDefault, saved = [] }) {
+  function linePills({ picks, thickness, units: units2, saved = [] }) {
     const pills = [];
     if (picks >= 2)
       pills.push({
@@ -13033,25 +12989,20 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         ],
         default: "these"
       });
-    if (saved.length) {
-      const use = [{ id: "saved", label: "Use saved settings" }, { id: NEW_SETTINGS, label: "New settings\u2026" }];
-      const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units2) }));
-      return [...pills, { id: "use", label: "Settings", options: use, default: "saved" }, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
-    }
-    pills.push({
-      id: "sheet",
-      label: "Sheet",
-      options: [...sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units2) })), { id: NEW_SETTINGS, label: "New settings\u2026" }],
-      default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id
-    });
-    pills.push({ id: "spacing", label: "Part gap", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
-    return pills;
+    const fresh = { id: NEW_SETTINGS, label: "New settings\u2026" };
+    if (!saved.length) return [...pills, { id: "use", label: "Settings", options: [fresh], default: NEW_SETTINGS }];
+    const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units2) }));
+    return [
+      ...pills,
+      { id: "use", label: "Settings", options: [{ id: "saved", label: "Use saved settings" }, fresh], default: "saved" },
+      { id: "sheet", label: "Select sheet", options, default: options[0].id }
+    ];
   }
   function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, noGoZones, partsInHoles, commonLine, kerf }) {
     const params = {
       pick: every ? "THICKNESS" : "PICK",
-      width: sheet.inches ? `${sheet.inches[0]} in` : lengthExpr(sheet.w),
-      height: sheet.inches ? `${sheet.inches[1]} in` : lengthExpr(sheet.h),
+      width: lengthExpr(sheet.w),
+      height: lengthExpr(sheet.h),
       margin: lengthExpr(margin),
       distance: spacingExpr,
       layout: ""
@@ -14745,6 +14696,13 @@ px (96 to the inch)?" };
   var MARGIN = { min: 0, max: 200 };
   var SPACING = { min: 0.1, max: 100 };
   var KERF = { min: 0, max: 20 };
+  var startOf = (units2) => ({ margin: 10, spacing: units2 === "in" ? 9.525 : 10, partsInHoles: true, commonLine: false });
+  var KERF_START = 0.2;
+  function ownSize(rows) {
+    const { w, h } = Array.isArray(rows) && rows[0] || {};
+    const good = (n) => typeof n === "number" && n >= SIDE.min && n <= SIDE.max;
+    return good(w) && good(h) ? { width: w, height: h } : {};
+  }
   var REPEAT = { min: 2, max: 100 };
   var NAME_MAX = 34;
   var SET_MAX = 60;
@@ -15068,20 +15026,24 @@ px (96 to the inch)?" };
   // src/editor.js
   var NEW = "new";
   var FRESH = { set: "", name: "", width: 1e3, height: 600, zones: [] };
-  var CHOICE = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
   var ZONES = {
     strip: { kind: "strip", side: "right", depth: 100 },
     rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
     circle: { kind: "circle", x: 25, y: 25, diameter: 20 }
   };
-  function createEditor({ api, kerf, usual, read, write, saved }) {
+  function createEditor({ api, start, read, write, saved }) {
+    const fresh = (sheet) => {
+      const all2 = structuredClone({ ...FRESH, ...start(), ...sheet });
+      if (all2.commonLine) all2.kerf ??= KERF_START;
+      return all2;
+    };
     let panel = null;
     let sheets = [];
     let keys2 = [];
     let broken = [];
     let was = null;
-    let draft = structuredClone(FRESH);
-    let base = structuredClone(FRESH);
+    let draft = fresh();
+    let base = fresh();
     const kept = /* @__PURE__ */ new Map();
     let zone = -1;
     let said = "";
@@ -15096,7 +15058,7 @@ px (96 to the inch)?" };
       const mine = kept.get(was);
       if (mine) ({ draft, base, zone } = mine);
       else {
-        draft = structuredClone({ ...FRESH, ...sheet });
+        draft = fresh(sheet);
         base = structuredClone(draft);
         zone = draft.zones.length ? 0 : -1;
       }
@@ -15104,21 +15066,18 @@ px (96 to the inch)?" };
     }
     const mm2 = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
     const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
-    let shownUsual = usual();
     function fields() {
-      shownUsual = usual();
       const out = [
         pick("which", "Sheet", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
         { id: "name", type: "text", label: "Name", value: draft.name },
         { id: "set", type: "text", label: "Set (optional)", value: draft.set },
         mm2("width", "Width", draft.width, SIDE),
         mm2("height", "Height", draft.height, SIDE),
-        // (what a new layout gets: the sheet's own only once the person changes it)
-        mm2("margin", "Margin", draft.margin ?? shownUsual.margin, MARGIN),
-        mm2("spacing", "Part gap", draft.spacing ?? shownUsual.spacing, SPACING),
-        pick("holes", "Parts in holes", draft.partsInHoles === void 0 ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
-        pick("common", "Common-line cutting", draft.commonLine === void 0 ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
-        ...draft.commonLine ? [mm2("kerf", "Kerf", draft.kerf ?? kerf(), KERF)] : []
+        mm2("margin", "Margin", draft.margin, MARGIN),
+        mm2("spacing", "Part gap", draft.spacing, SPACING),
+        { id: "holes", type: "switch", label: "Parts in holes", value: draft.partsInHoles },
+        { id: "common", type: "switch", label: "Common-line cutting", value: draft.commonLine },
+        ...draft.commonLine ? [mm2("kerf", "Kerf", draft.kerf, KERF)] : []
       ];
       const z = draft.zones[zone];
       if (!z) return out;
@@ -15193,7 +15152,7 @@ px (96 to the inch)?" };
           const copy = structuredClone(draft);
           putAway();
           was = null;
-          base = structuredClone(FRESH);
+          base = fresh();
           draft = { ...copy, name: `${copy.name} copy` };
           said = "A copy: change it, then Save.";
           return draw();
@@ -15225,20 +15184,16 @@ px (96 to the inch)?" };
       put(draft, "set", v.set);
       put(draft, "width", v.width);
       put(draft, "height", v.height);
+      put(draft, "margin", v.margin);
+      put(draft, "spacing", v.spacing);
       let other = false;
-      for (const key of ["margin", "spacing"])
-        if (typeof v[key] === "number" && (draft[key] !== void 0 || Math.abs(v[key] - shownUsual[key]) > 1e-3)) draft[key] = v[key];
-      const choice = (key, c) => {
-        if (c === "setting") delete draft[key];
-        else if (Object.hasOwn(CHOICE, c ?? "")) draft[key] = c === "yes";
-      };
-      choice("partsInHoles", v.holes);
-      const had = !!draft.commonLine;
-      choice("commonLine", v.common);
-      if (had !== !!draft.commonLine) other = true;
-      else if (had) put(draft, "kerf", v.kerf);
+      put(draft, "partsInHoles", v.holes);
+      if (typeof v.common === "boolean" && v.common !== draft.commonLine) {
+        draft.commonLine = v.common;
+        other = true;
+      } else if (draft.commonLine) put(draft, "kerf", v.kerf);
       if (!draft.commonLine) delete draft.kerf;
-      else draft.kerf ??= kerf();
+      else draft.kerf ??= KERF_START;
       const z = draft.zones[zone];
       if (z && v.zone === `z${zone}`) {
         if (v.kind !== z.kind && Object.hasOwn(ZONES, v.kind)) {
@@ -15287,7 +15242,7 @@ px (96 to the inch)?" };
     function refresh() {
       if (was === null) return;
       if (!keys2.includes(was)) {
-        if (unsaved() && !kept.has(null)) [was, base] = [null, structuredClone(FRESH)];
+        if (unsaved() && !kept.has(null)) [was, base] = [null, fresh()];
         else show2(null);
       } else if (!unsaved()) show2(was);
     }
@@ -15312,7 +15267,7 @@ px (96 to the inch)?" };
           await write(put.items);
           kept.delete(was);
           was = keyOf(put.sheet);
-          draft = structuredClone({ ...FRESH, ...put.sheet });
+          draft = fresh(put.sheet);
           base = structuredClone(draft);
           await load();
           said = `Saved. "${draft.name}" is in the Sheet choices now.`;
@@ -15402,6 +15357,7 @@ px (96 to the inch)?" };
         use = then;
         await load();
         refresh();
+        if (was === null && !unsaved()) base = structuredClone(draft = fresh());
         if (use && was !== null) {
           putAway();
           show2(null);
@@ -30037,7 +29993,7 @@ ENDTAB"];
   var dialogOpen = (e) => /dialog|sketch/i.test(why(e));
   var busy = (e) => /busy/i.test(why(e));
   var refRefused = (e) => /invalid type|didn't take that version/i.test(why(e));
-  var SETTING_IDS = ["line", "sheet", "ownSheet", "margin", "partsInHoles", "commonLine", "kerf", "featureLimit", "noOriginCube", "linkedRef"];
+  var SETTING_IDS = ["line", "ownSheet", "featureLimit", "noOriginCube", "linkedRef"];
   var settings = {};
   var units = "in";
   async function loadSettings() {
@@ -30063,12 +30019,9 @@ ENDTAB"];
       frcshaper.log("Nest: couldn't read the saved sheets", why(e));
     }
   }
-  var ownSettings = () => ({ partsInHoles: settings.partsInHoles !== false, commonLine: settings.commonLine === true, kerf: Number(settings.kerf ?? 0.2) });
-  var sheetsNow = () => sheetsOnOffer(settings.ownSheet);
   var editor = createEditor({
     api: frcshaper,
-    kerf: () => ownSettings().kerf,
-    usual: () => ({ margin: Number(settings.margin ?? 10), spacing: spacingOf(defaultSpacing(units)).mm }),
+    start: () => ({ ...startOf(units), ...ownSize(settings.ownSheet) }),
     read: storedSheets,
     write: (items) => frcshaper.storage.set("sheets", items),
     saved: async () => {
@@ -30148,8 +30101,6 @@ ENDTAB"];
       picks: result2.parts.length,
       thickness: result2.thickness,
       units,
-      sheets: sheetsNow(),
-      sheetDefault: settings.sheet,
       saved: savedSheets
     }) : [];
     await frcshaper.prompts.add({
@@ -30178,46 +30129,41 @@ ENDTAB"];
     await loadSheets();
     const every = result2.parts.length === 1 || values.parts === "all";
     const what = { every, thickness: result2.thickness, parts: result2.parts };
-    if (values.use === NEW_SETTINGS || values.sheet === NEW_SETTINGS)
-      return editor.open({ use: (sheet2) => insertOn(what, offered([sheet2])[0]) });
-    const sheet = [...savedSheets, ...sheetsNow()].find((s) => s.id === values.sheet);
+    if (values.use === NEW_SETTINGS || !savedSheets.length)
+      return editor.open({ use: (sheet2) => insert({ ...what, sheet: offered([sheet2])[0] }) });
+    const sheet = savedSheets.find((s) => s.id === values.sheet);
     if (!sheet) {
       await frcshaper.ui.note("That sheet isn't among your saved sheets any more. Pick another one.");
       return;
     }
-    return insertOn(what, sheet, values.spacing);
+    return insert({ ...what, sheet });
   }
-  function insertOn(what, sheet, pill) {
-    const spacing = spacingOf(pill) ?? spacingOf(defaultSpacing(units));
-    return insert({ ...what, sheet, spacingExpr: sheet.spacing === void 0 ? spacing.expr : lengthExpr(sheet.spacing) });
-  }
-  async function insert({ every, thickness, parts, sheet, spacingExpr }) {
+  async function insert({ every, thickness, parts, sheet }) {
     const zones = sheet.zones?.length ? sheet.zones : null;
-    const mine = ownSettings();
-    const partsInHoles = sheet.partsInHoles ?? mine.partsInHoles;
-    const commonLine = sheet.commonLine ?? mine.commonLine;
-    const kerf = sheet.kerf ?? mine.kerf;
-    const newer = !!zones || partsInHoles !== mine.partsInHoles || commonLine !== mine.commonLine || commonLine && kerf !== mine.kerf;
+    const start = startOf(units);
+    const has = (key) => sheet[key] ?? start[key];
+    const partsInHoles = has("partsInHoles"), commonLine = has("commonLine"), kerf = sheet.kerf ?? KERF_START;
+    const newer = !!zones || partsInHoles !== start.partsInHoles || commonLine !== start.commonLine;
     const refs = layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
     if (!refs.length) {
       await frcshaper.ui.note(
-        zones ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.` : "Parts in holes or common-line cutting other than in Nest's settings needs a newer Sheet layou\
-t than this Nest has. Change it in the settings instead."
+        zones ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.` : `"${sheet.label}" needs a newer Sheet layout than this Nest has, for its parts in holes or com\
+mon-line cutting.`
       );
       return false;
     }
     await frcshaper.nameStep("Nest");
     let feature = null, error = null;
-    for (const { ref, zones: has } of refs) {
+    for (const { ref, zones: boxes } of refs) {
       const params = sheetLayoutParams({
         every,
         thickness,
         parts,
         sheet,
-        spacingExpr,
-        margin: Number(sheet.margin ?? settings.margin ?? 10),
-        ...zones ? has === "text" ? { noGoZones: JSON.stringify(zones) } : { zones: zoneRows(zones) } : {},
-        ...has ? { partsInHoles, commonLine, kerf } : {}
+        spacingExpr: lengthExpr(has("spacing")),
+        margin: has("margin"),
+        ...zones ? boxes === "text" ? { noGoZones: JSON.stringify(zones) } : { zones: zoneRows(zones) } : {},
+        ...boxes ? { partsInHoles, commonLine, kerf } : {}
       });
       try {
         feature = await frcshaper.ps.featureScript(ref, params);
@@ -30377,7 +30323,7 @@ t than this Nest has. Change it in the settings instead."
       clearRun();
       return;
     }
-    const parsed = parseExport(withSettings(state.text, ownSettings()));
+    const parsed = parseExport(withSettings(state.text, startOf(units)));
     if (parsed.error) {
       stopRun("stopped");
       clearRun();

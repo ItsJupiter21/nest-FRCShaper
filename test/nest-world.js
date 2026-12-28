@@ -88,7 +88,7 @@ export const OUTLINES = { hp1: flat(6.35, 300, 200), hp2: flat(6.35, 100, 100), 
 /**
  * Loads the mod (its built main.js) into a fake Part Studio. Options: units, tab, features (already in the Part Studio),
  * variables, exportText (what an inserted Sheet layout exports; "" for none), refuse(ref) (ps.featureScript refuses it:
- * true, or the error's text), threads, packer: "stub".
+ * true, or the error's text), sheets (saved ones), threads, packer: "stub".
  */
 export async function loadNest(opts = {}) {
   const manifest = JSON.parse(readFileSync(new URL("mod.json", MOD), "utf8"));
@@ -96,6 +96,7 @@ export async function loadNest(opts = {}) {
   const world = createWorld(manifest, { tab: opts.tab ?? "partStudio", units: opts.units ?? "mm", assembly: partStudio(), outlines: OUTLINES });
   world.features = opts.features ?? [];
   world.variables = opts.variables ?? [];
+  if (opts.sheets) world.storage.sheets = opts.sheets;
   const api = world.api;
   world.workers = [];
   world.packs = [];
@@ -176,6 +177,9 @@ export function worldsOf(afterEach) {
     return w;
   };
 }
+
+/** A saved sheet as older ones are: without its own margin, spacing, parts in holes and common-line cutting. */
+export const SHEET = { format: "nest-sheet 1", name: "Usual", width: 1000, height: 600, zones: [] };
 
 /** A Part Studio with one Sheet layout, "Plates", that exports `text`. */
 export const withPlates = (text = SAMPLE, more = {}) => ({
