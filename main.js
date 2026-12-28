@@ -15038,16 +15038,20 @@ px (96 to the inch)?" };
     let zone = -1;
     let said = "";
     let use = null;
+    let naming = false;
     let saving = false;
     let removing = false;
     const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
     const putAway = () => unsaved() ? kept.set(was, { draft, base, zone }) : kept.delete(was);
     function show2(key) {
+      naming = false;
       const sheet = sheets[keys2.indexOf(key)];
       was = sheet ? key : null;
       const mine = kept.get(was);
-      if (mine) ({ draft, base, zone } = mine);
-      else {
+      if (mine) {
+        ({ draft, base, zone } = mine);
+        naming = was !== null && draft.name !== base.name;
+      } else {
         draft = fresh(sheet);
         base = structuredClone(draft);
         zone = draft.zones.length ? 0 : -1;
@@ -15059,8 +15063,10 @@ px (96 to the inch)?" };
     const inBox = (group, items) => items.map((x) => ({ ...x, group }));
     function fields() {
       const out = [
-        pick("which", "Configuration", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "New\u2026" }),
-        { id: "name", type: "text", label: "Name", value: draft.name },
+        // (one name at a time: the list for a saved one, its Name for a new one or to rename it)
+        ...naming || use && was === null ? [] : [pick("which", "Configuration", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "\
+New\u2026" })],
+        ...naming || was === null ? [{ id: "name", type: "text", label: "Name", value: draft.name }] : [],
         { id: "set", type: "text", label: "Shared file (optional)", value: draft.set },
         ...inBox("Sheet", [
           mm2("width", "Width", draft.width, SIDE),
@@ -15165,11 +15171,23 @@ px (96 to the inch)?" };
       },
       { id: "drawing", group: ZONES_BOX, label: "From a drawing\u2026", disabled: draft.zones.length >= MAX_ZONES, onClick: (v) => fromDrawing(v) }
     ];
-    const titleButtons = [
+    const titleButtons = () => [
+      {
+        id: "rename",
+        label: "\u270E",
+        title: naming ? "Don't rename it" : "Rename this one",
+        disabled: was === null,
+        onClick: (v) => {
+          take(v);
+          if (naming) draft.name = base.name;
+          naming = !naming;
+          return draw();
+        }
+      },
       { id: "open", label: "\u21E7", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
       { id: "files", label: "\u2699", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }
     ];
-    const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = use = null });
+    const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons: titleButtons(), onChange: change, onClose: () => panel = use = null });
     const draw = () => panel?.update(spec2());
     const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
     function take(v) {
@@ -15262,6 +15280,7 @@ px (96 to the inch)?" };
           await write(put.items);
           kept.delete(was);
           was = keyOf(put.sheet);
+          naming = false;
           draft = fresh(put.sheet);
           base = structuredClone(draft);
           await load();

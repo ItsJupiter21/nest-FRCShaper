@@ -11,6 +11,11 @@ const V35 = "d138e20c9f0faae49cf18c91";
 const PC = { format: "nest-sheet 1", name: "PC sheet", width: 1000, height: 600, zones: [{ kind: "strip", side: "right", depth: 200 }] };
 const PLAIN = { format: "nest-sheet 1", name: "Offcut", width: 700, height: 500, zones: [] };
 const field = (world, id) => world.panel.raw.fields.find((f) => f.id === id);
+/** The one name the panel shows: a new sheet's Name (or one being renamed), else the saved one chosen in the list. */
+const shownName = (world) => {
+  const list = field(world, "which");
+  return field(world, "name")?.value ?? list.options.find((o) => o.id === list.value).label;
+};
 const pill = async (world) => (await world.visibleLines())[0].pills.find((p) => p.id === "sheet");
 const inserted = (world) => world.features.filter((f) => f.type === "sheetLayout");
 /** As FRCShaper's settings page puts them in. */
@@ -43,6 +48,23 @@ test("making a sheet with zones: the panel's fields follow the zone, Save puts i
   ]);
   await world.select(["hf1"]);
   assert.deepEqual((await pill(world)).options.map((o) => [o.id, o.label]), [["saved:PC sheet", "PC sheet"], ["new:1", "New…"]]);
+});
+
+test("one name at a time: a saved sheet's is in the list; ✎ shows its Name to change, and again leaves it as it was", async () => {
+  const world = await editor();
+  const names = () => world.panel.raw.fields.map((f) => f.id).filter((id) => id === "which" || id === "name");
+  assert.deepEqual(names(), ["which", "name"]); // a new one: the list says New…
+  await world.press("panel", "save", { name: "PC" });
+  assert.deepEqual(names(), ["which"]);
+  await world.press("panel", "rename");
+  assert.deepEqual(names(), ["name"]);
+  await world.press("panel", "rename", { name: "Wrong" });
+  assert.deepEqual([names(), shownName(world)], [["which"], "PC"]);
+  await world.press("panel", "save");
+  assert.deepEqual(world.storage.sheets.map((s) => s.name), ["PC"]);
+  await world.press("panel", "rename");
+  await world.press("panel", "save", { name: "PC 2" });
+  assert.deepEqual([names(), shownName(world), world.storage.sheets.map((s) => s.name)], [["which"], "PC 2", ["PC 2"]]);
 });
 
 test("the panel's boxes: the sheet's own values, and the no-go zones with their buttons", async () => {
@@ -83,7 +105,8 @@ test("rename, duplicate, remove a zone; a taken name is refused", async () => {
   await upload(world, [PC, PLAIN]);
   await world.pressKey("nest");
   await world.press("window", "sheets");
-  assert.equal(field(world, "name").value, "PC sheet");
+  assert.equal(shownName(world), "PC sheet");
+  await world.press("panel", "rename");
   await world.press("panel", "save", { name: "Offcut" });
   assert.match(world.panel.raw.body, /already have/);
   await world.press("panel", "save", { name: "PC" });
@@ -107,7 +130,7 @@ test("changes that aren't saved wait: over another sheet chosen, and over the pa
   await world.type("panel", { which: "s0" });
   await world.type("panel", { depth: 250 });
   await world.type("panel", { which: "s1" });
-  assert.equal(field(world, "name").value, "Offcut");
+  assert.equal(shownName(world), "Offcut");
   await world.type("panel", { which: "s0" });
   assert.equal(field(world, "depth").value, 250);
   assert.match(world.panel.raw.body, /aren't saved yet/);
@@ -289,7 +312,7 @@ test("a set made in the panel: the same Shared file name puts sheets in one file
   assert.equal(world.storage.sheets[0].sheets.length, 2);
   await world.press("panel", "drop");
   assert.deepEqual(world.storage.sheets[0].sheets.map((s) => s.name), ["PC"]);
-  assert.equal(field(world, "name").value, "PC");
+  assert.equal(shownName(world), "PC");
   assert.ok(world.panel.raw.buttons.length <= 6);
 });
 
@@ -298,7 +321,7 @@ test("storage is full: said, and what was being changed is still there", async (
   world.storage.other = "x".repeat(100 * 1024 - 60);
   await world.press("panel", "save", { name: "PC", set: "Team" });
   assert.match(world.panel.raw.body, /Couldn't save it: .*full/);
-  assert.equal(field(world, "name").value, "PC");
+  assert.equal(shownName(world), "PC");
 });
 
 test("a sheet's own edge margin, spacing and parts in holes go in; one without them gets what a new one starts with", async () => {
@@ -370,7 +393,7 @@ test("Upload a sheet or job…: a nest-bench job's sheet is saved at once and sh
   world.nextPick = { file: { name: "job.json", data: JSON.stringify(job) } };
   await world.press("panel", "open");
   assert.match(world.panel.raw.body, /Added "PC job"/);
-  assert.equal(field(world, "name").value, "PC job");
+  assert.equal(shownName(world), "PC job");
   assert.deepEqual(world.storage.sheets, [{ ...PC, name: "PC job", margin: 5, spacing: 2 }]);
   await world.select(["hf1"]);
   assert.equal((await pill(world)).options[0].id, "saved:PC job");
