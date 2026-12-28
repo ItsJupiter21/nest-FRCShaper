@@ -45,6 +45,21 @@ test("making a sheet with zones: the panel's fields follow the zone, Save puts i
   assert.deepEqual((await pill(world)).options.map((o) => [o.id, o.label]), [["saved:PC sheet", "PC sheet"], ["new:1", "New…"]]);
 });
 
+test("the panel's boxes: the sheet's own values, and the no-go zones with their buttons", async () => {
+  const world = await editor();
+  const boxes = () => {
+    const { fields, buttons } = world.panel.raw;
+    return [...fields, ...buttons].reduce((all, x) => ({ ...all, [x.group ?? ""]: [...(all[x.group ?? ""] ?? []), x.id] }), {});
+  };
+  assert.deepEqual(boxes()["No-go zones"], ["add", "remove", "drawing"]);
+  await world.press("panel", "add", { name: "A" });
+  assert.deepEqual(boxes(), {
+    "": ["which", "name", "set", "save", "copy", "drop"],
+    Sheet: ["width", "height", "margin", "spacing", "holes", "common"],
+    "No-go zones": ["zone", "kind", "side", "depth", "add", "remove", "drawing"],
+  });
+});
+
 test("choosing another zone shows its own numbers, and doesn't put the last one's in it", async () => {
   const world = await editor();
   await world.press("panel", "add", { name: "A" });

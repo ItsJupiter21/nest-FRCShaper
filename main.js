@@ -15015,6 +15015,7 @@ px (96 to the inch)?" };
   // src/editor.js
   var NEW = "new";
   var FRESH = { set: "", name: "", width: 1e3, height: 600, zones: [] };
+  var ZONES_BOX = "No-go zones";
   var ZONES = {
     strip: { kind: "strip", side: "right", depth: 100 },
     rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
@@ -15055,40 +15056,43 @@ px (96 to the inch)?" };
     }
     const mm2 = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
     const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
+    const inBox = (group, items) => items.map((x) => ({ ...x, group }));
     function fields() {
       const out = [
-        pick("which", "Sheet", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
+        pick("which", "Configuration", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "New\u2026" }),
         { id: "name", type: "text", label: "Name", value: draft.name },
         { id: "set", type: "text", label: "Shared file (optional)", value: draft.set },
-        mm2("width", "Width", draft.width, SIDE),
-        mm2("height", "Height", draft.height, SIDE),
-        mm2("margin", "Margin", draft.margin, MARGIN),
-        mm2("spacing", "Part gap", draft.spacing, SPACING),
-        { id: "holes", type: "switch", label: "Parts in holes", value: draft.partsInHoles },
-        { id: "common", type: "switch", label: "Common-line cutting", value: draft.commonLine },
-        ...draft.commonLine ? [mm2("kerf", "Kerf", draft.kerf, KERF)] : []
+        ...inBox("Sheet", [
+          mm2("width", "Width", draft.width, SIDE),
+          mm2("height", "Height", draft.height, SIDE),
+          mm2("margin", "Margin", draft.margin, MARGIN),
+          mm2("spacing", "Part gap", draft.spacing, SPACING),
+          { id: "holes", type: "switch", label: "Parts in holes", value: draft.partsInHoles },
+          { id: "common", type: "switch", label: "Common-line cutting", value: draft.commonLine },
+          ...draft.commonLine ? [mm2("kerf", "Kerf", draft.kerf, KERF)] : []
+        ])
       ];
       const z = draft.zones[zone];
       if (!z) return out;
       const place2 = { min: -ZONE.max, max: ZONE.max };
-      out.push(
+      const own2 = [
         pick("zone", "No-go zone", `z${zone}`, Object.fromEntries(draft.zones.map((q, i) => [`z${i}`, zoneName(q, i)]))),
         pick("kind", "Kind", z.kind, KINDS)
-      );
-      if (z.kind === "strip") out.push(pick("side", "Side", z.side, SIDES), mm2("depth", "Depth", z.depth, ZONE));
+      ];
+      if (z.kind === "strip") own2.push(pick("side", "Side", z.side, SIDES), mm2("depth", "Depth", z.depth, ZONE));
       else {
-        out.push(mm2("x", "x", z.x, place2), mm2("y", "y", z.y, place2));
-        if (z.kind === "circle") out.push(mm2("diameter", "Diameter", z.diameter, ZONE));
-        else out.push(mm2("zoneWidth", "Zone width", z.width, ZONE), mm2("zoneHeight", "Zone height", z.height, ZONE));
-        out.push({ id: "repeat", type: "switch", label: "Repeat in a row", value: !!z.repeat });
+        own2.push(mm2("x", "x", z.x, place2), mm2("y", "y", z.y, place2));
+        if (z.kind === "circle") own2.push(mm2("diameter", "Diameter", z.diameter, ZONE));
+        else own2.push(mm2("zoneWidth", "Zone width", z.width, ZONE), mm2("zoneHeight", "Zone height", z.height, ZONE));
+        own2.push({ id: "repeat", type: "switch", label: "Repeat in a row", value: !!z.repeat });
         if (z.repeat)
-          out.push(
+          own2.push(
             { id: "count", type: "number", label: "How many", value: z.repeat.count, ...REPEAT },
             mm2("stepX", "Step along X", z.repeat.stepX, place2),
             mm2("stepY", "Step along Y", z.repeat.stepY, place2)
           );
       }
-      return out;
+      return [...out, ...inBox(ZONES_BOX, own2)];
     }
     const body = () => [
       "Measured from the sheet's lower left corner.",
@@ -15108,6 +15112,7 @@ px (96 to the inch)?" };
       { id: "save", label: use ? "Save and nest" : "Save", disabled: saving, onClick: (v) => save(v) },
       {
         id: "add",
+        group: ZONES_BOX,
         label: "Add a no-go zone",
         disabled: draft.zones.length >= MAX_ZONES,
         onClick: (v) => {
@@ -15119,6 +15124,7 @@ px (96 to the inch)?" };
       },
       {
         id: "remove",
+        group: ZONES_BOX,
         label: "Remove this zone",
         disabled: zone < 0,
         onClick: (v) => {
@@ -15135,7 +15141,7 @@ px (96 to the inch)?" };
         onClick: (v) => {
           take(v);
           if (kept.has(null)) {
-            said = "Save your new sheet first (it's in the Sheet list).";
+            said = "Save your new sheet first (New\u2026 in the Configuration list).";
             return redraw();
           }
           const copy = structuredClone(draft);
@@ -15157,7 +15163,7 @@ px (96 to the inch)?" };
           return redraw();
         }
       },
-      { id: "drawing", label: "From a drawing\u2026", disabled: draft.zones.length >= MAX_ZONES, onClick: (v) => fromDrawing(v) }
+      { id: "drawing", group: ZONES_BOX, label: "From a drawing\u2026", disabled: draft.zones.length >= MAX_ZONES, onClick: (v) => fromDrawing(v) }
     ];
     const titleButtons = [
       { id: "open", label: "\u21E7", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
