@@ -4,6 +4,7 @@ import * as Sheets from "./sheets.js";
 
 const NEW = "new"; // the Sheet field's choice for one that isn't saved yet (a saved one is "s0", "s1", …)
 const FRESH = { set: "", name: "", width: 1000, height: 600, zones: [] };
+const HOLES = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
 const ZONES = {
   strip: { kind: "strip", side: "right", depth: 100 },
   rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
@@ -53,6 +54,12 @@ export function createEditor({ api, read, write, saved }) {
       { id: "set", type: "text", label: "Set (its sheets are one file)", value: draft.set },
       mm("width", "Width", draft.width, Sheets.SIDE),
       mm("height", "Height", draft.height, Sheets.SIDE),
+      // (switches, as an empty number and one out of its range look the same to a mod)
+      { id: "ownMargin", type: "switch", label: "Its own edge margin", value: draft.margin !== undefined },
+      ...(draft.margin === undefined ? [] : [mm("margin", "Edge margin", draft.margin, Sheets.MARGIN)]),
+      { id: "ownSpacing", type: "switch", label: "Its own spacing", value: draft.spacing !== undefined },
+      ...(draft.spacing === undefined ? [] : [mm("spacing", "Spacing", draft.spacing, Sheets.SPACING)]),
+      pick("holes", "Parts in holes", draft.partsInHoles === undefined ? "setting" : draft.partsInHoles ? "yes" : "no", HOLES),
     ];
     const z = draft.zones[zone];
     if (!z) return out;
@@ -166,6 +173,15 @@ export function createEditor({ api, read, write, saved }) {
     put(draft, "width", v.width);
     put(draft, "height", v.height);
     let other = false;
+    for (const [key, on] of [["margin", v.ownMargin], ["spacing", v.ownSpacing]]) {
+      if (typeof on === "boolean" && on !== (draft[key] !== undefined)) {
+        if (on) draft[key] = 10;
+        else delete draft[key];
+        other = true;
+      } else if (draft[key] !== undefined) put(draft, key, v[key]);
+    }
+    if (v.holes === "setting") delete draft.partsInHoles;
+    else if (Object.hasOwn(HOLES, v.holes ?? "")) draft.partsInHoles = v.holes === "yes";
     const z = draft.zones[zone];
     // (values of another zone's fields, from before the panel showed this one's, aren't this one's)
     if (z && v.zone === `z${zone}`) {

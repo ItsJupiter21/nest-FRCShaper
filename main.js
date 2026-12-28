@@ -13312,6 +13312,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   var MAX_ZONES = 50;
   var SIDE = { min: 50, max: 1e4 };
   var ZONE = { min: 0.1, max: 1e4 };
+  var MARGIN = { min: 0, max: 200 };
+  var SPACING = { min: 0.1, max: 100 };
   var REPEAT = { min: 2, max: 100 };
   var NAME_MAX = 34;
   var SET_MAX = 60;
@@ -13359,7 +13361,17 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (bad >= 0) return { problem: `No-go zone ${bad + 1}: ${zones[bad]}.` };
     const s = stripsOf(zones);
     if (s.left + s.right >= v.width || s.top + s.bottom >= v.height) return { problem: "Its side strips cover the whole sheet." };
-    return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones } };
+    const own2 = {};
+    for (const [key, range, what] of [["margin", MARGIN, "edge margin"], ["spacing", SPACING, "spacing"]]) {
+      if (v[key] === void 0) continue;
+      if (!inside(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
+      own2[key] = v[key];
+    }
+    if (v.partsInHoles !== void 0) {
+      if (typeof v.partsInHoles !== "boolean") return { problem: "Its parts in holes has to be true or false." };
+      own2.partsInHoles = v.partsInHoles;
+    }
+    return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones, ...own2 } };
   }
   var isSet = (item) => isObject(item) && item.sheets !== void 0;
   var nameOf = (x) => typeof x?.name === "string" ? x.name.trim() : "";
@@ -13457,7 +13469,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   }
   var offered = (sheets) => {
     const labels = labelsOf(sheets);
-    return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones }));
+    return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones, margin: s.margin, spacing: s.spacing, partsInHoles: s.
+    partsInHoles }));
   };
   var mm = (v) => `${Number(v.toFixed(6))} mm`;
   var zoneRows = (zones) => zones.map((z) => {
@@ -13503,6 +13516,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   // src/editor.js
   var NEW = "new";
   var FRESH = { set: "", name: "", width: 1e3, height: 600, zones: [] };
+  var HOLES = { setting: "As in Nest's settings", yes: "Yes", no: "No" };
   var ZONES = {
     strip: { kind: "strip", side: "right", depth: 100 },
     rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
@@ -13543,7 +13557,13 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         { id: "name", type: "text", label: "Name", value: draft.name },
         { id: "set", type: "text", label: "Set (its sheets are one file)", value: draft.set },
         mm2("width", "Width", draft.width, SIDE),
-        mm2("height", "Height", draft.height, SIDE)
+        mm2("height", "Height", draft.height, SIDE),
+        // (switches, as an empty number and one out of its range look the same to a mod)
+        { id: "ownMargin", type: "switch", label: "Its own edge margin", value: draft.margin !== void 0 },
+        ...draft.margin === void 0 ? [] : [mm2("margin", "Edge margin", draft.margin, MARGIN)],
+        { id: "ownSpacing", type: "switch", label: "Its own spacing", value: draft.spacing !== void 0 },
+        ...draft.spacing === void 0 ? [] : [mm2("spacing", "Spacing", draft.spacing, SPACING)],
+        pick("holes", "Parts in holes", draft.partsInHoles === void 0 ? "setting" : draft.partsInHoles ? "yes" : "no", HOLES)
       ];
       const z = draft.zones[zone];
       if (!z) return out;
@@ -13648,6 +13668,15 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       put(draft, "width", v.width);
       put(draft, "height", v.height);
       let other = false;
+      for (const [key, on] of [["margin", v.ownMargin], ["spacing", v.ownSpacing]]) {
+        if (typeof on === "boolean" && on !== (draft[key] !== void 0)) {
+          if (on) draft[key] = 10;
+          else delete draft[key];
+          other = true;
+        } else if (draft[key] !== void 0) put(draft, key, v[key]);
+      }
+      if (v.holes === "setting") delete draft.partsInHoles;
+      else if (Object.hasOwn(HOLES, v.holes ?? "")) draft.partsInHoles = v.holes === "yes";
       const z = draft.zones[zone];
       if (z && v.zone === `z${zone}`) {
         if (v.kind !== z.kind && Object.hasOwn(ZONES, v.kind)) {
@@ -28502,13 +28531,15 @@ ENDTAB"];
     }
     const every = result2.parts.length === 1 || values.parts === "all";
     const spacing = spacingOf(values.spacing) ?? spacingOf(defaultSpacing(units));
-    return insert({ every, thickness: result2.thickness, parts: result2.parts, sheet, spacingExpr: spacing.expr });
+    return insert({ every, thickness: result2.thickness, parts: result2.parts, sheet, spacingExpr: sheet.spacing === void 0 ? spacing.expr : lengthExpr(sheet.spacing) });
   }
   async function insert({ every, thickness, parts, sheet, spacingExpr }) {
     const zones = sheet.zones?.length ? sheet.zones : null;
-    const refs = layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: !!zones });
+    const partsInHoles = sheet.partsInHoles ?? settings.partsInHoles !== false;
+    const newer = !!zones || partsInHoles !== (settings.partsInHoles !== false);
+    const refs = layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
     if (!refs.length) {
-      await frcshaper.ui.note(`"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.`);
+      await frcshaper.ui.note(`"${sheet.label}" has ${zones ? "no-go zones" : "its own Parts in holes"}, which need${zones ? "" : "s"} a newer Sheet layout than this Nest has.`);
       return;
     }
     await frcshaper.nameStep("Nest");
@@ -28520,9 +28551,9 @@ ENDTAB"];
         parts,
         sheet,
         spacingExpr,
-        margin: Number(settings.margin ?? 10),
+        margin: Number(sheet.margin ?? settings.margin ?? 10),
         ...zones ? { zones: zoneRows(zones) } : {},
-        ...has ? { partsInHoles: settings.partsInHoles !== false } : {}
+        ...has ? { partsInHoles } : {}
       });
       try {
         feature = await frcshaper.ps.featureScript(ref, params);

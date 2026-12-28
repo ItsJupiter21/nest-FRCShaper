@@ -221,15 +221,18 @@ async function runLine(selection, values) {
   }
   const every = result.parts.length === 1 || values.parts === "all";
   const spacing = L.spacingOf(values.spacing) ?? L.spacingOf(L.defaultSpacing(units));
-  return insert({ every, thickness: result.thickness, parts: result.parts, sheet, spacingExpr: spacing.expr });
+  return insert({ every, thickness: result.thickness, parts: result.parts, sheet, spacingExpr: sheet.spacing === undefined ? spacing.expr : L.lengthExpr(sheet.spacing) });
 }
 
 /** Inserts Sheet layout (inside the person's click), waits for its export, and opens the window on it. */
 async function insert({ every, thickness, parts, sheet, spacingExpr }) {
   const zones = sheet.zones?.length ? sheet.zones : null;
-  const refs = L.layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: !!zones });
+  const partsInHoles = sheet.partsInHoles ?? settings.partsInHoles !== false;
+  // (without the feature's own box, the window goes by the setting)
+  const newer = !!zones || partsInHoles !== (settings.partsInHoles !== false);
+  const refs = L.layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
   if (!refs.length) {
-    await frcshaper.ui.note(`"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.`);
+    await frcshaper.ui.note(`"${sheet.label}" has ${zones ? "no-go zones" : "its own Parts in holes"}, which need${zones ? "" : "s"} a newer Sheet layout than this Nest has.`);
     return;
   }
   await frcshaper.nameStep("Nest");
@@ -237,9 +240,9 @@ async function insert({ every, thickness, parts, sheet, spacingExpr }) {
   for (const { ref, zones: has } of refs) {
     const params = L.sheetLayoutParams({
       every, thickness, parts, sheet, spacingExpr,
-      margin: Number(settings.margin ?? 10),
+      margin: Number(sheet.margin ?? settings.margin ?? 10),
       ...(zones ? { zones: zoneRows(zones) } : {}),
-      ...(has ? { partsInHoles: settings.partsInHoles !== false } : {}),
+      ...(has ? { partsInHoles } : {}),
     });
     try {
       feature = await frcshaper.ps.featureScript(ref, params);

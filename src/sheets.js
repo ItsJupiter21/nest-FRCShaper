@@ -6,6 +6,8 @@
 //       { kind: "rectangle", x, y, width, height, repeat? },     x, y: its lower left corner
 //       { kind: "circle", x, y, diameter, repeat? } ] }           x, y: its middle
 //   repeat: { count, stepX, stepY }: that many in a row
+//   and, each only if the sheet has its own (else Nest's setting, or the Spacing pill, counts):
+//     margin, spacing (mm), partsInHoles (true or false)
 //
 // or a set, several sheets in one file: { format: "nest-sheet 1", name, sheets: [ { name, width, height, zones }, … ] }
 //
@@ -20,6 +22,9 @@ export const MAX_ZONES = 50;
 export const SIDE = { min: 50, max: 10_000 };
 /** mm: how big a zone may be, and how far from the corner. */
 export const ZONE = { min: 0.1, max: 10_000 };
+/** mm: a sheet's own edge margin (as the setting has it) and spacing (as the pill takes it). */
+export const MARGIN = { min: 0, max: 200 };
+export const SPACING = { min: 0.1, max: 100 };
 export const REPEAT = { min: 2, max: 100 };
 /** A sheet's id in the pill is "saved:" and its name, and FRCShaper cuts ids to 40 characters. */
 const NAME_MAX = 34;
@@ -76,7 +81,17 @@ export function readSheet(v) {
   if (bad >= 0) return { problem: `No-go zone ${bad + 1}: ${zones[bad]}.` };
   const s = stripsOf(zones);
   if (s.left + s.right >= v.width || s.top + s.bottom >= v.height) return { problem: "Its side strips cover the whole sheet." };
-  return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones } };
+  const own = {};
+  for (const [key, range, what] of [["margin", MARGIN, "edge margin"], ["spacing", SPACING, "spacing"]]) {
+    if (v[key] === undefined) continue;
+    if (!inside(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
+    own[key] = v[key];
+  }
+  if (v.partsInHoles !== undefined) {
+    if (typeof v.partsInHoles !== "boolean") return { problem: "Its parts in holes has to be true or false." };
+    own.partsInHoles = v.partsInHoles;
+  }
+  return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones, ...own } };
 }
 
 /** A set: one item (one file) with several sheets in it. */
@@ -208,7 +223,7 @@ function hash(text) {
 /** The saved sheets as the line offers them (logic.js SHEETS' shape). The ids stay the same, so FRCShaper remembers the choice. */
 export const offered = (sheets) => {
   const labels = labelsOf(sheets);
-  return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones }));
+  return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones, margin: s.margin, spacing: s.spacing, partsInHoles: s.partsInHoles }));
 };
 
 const mm = (v) => `${Number(v.toFixed(6))} mm`;

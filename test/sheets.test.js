@@ -223,3 +223,15 @@ test("changing or removing one sheet leaves the rest of its set as it is, bad on
   assert.deepEqual(S.removeSheet([{ ...TEAM, sheets: [IN] }], inTeam(PC)), []);
   assert.deepEqual(S.removeSheet([set], S.keyOf({ name: "Gone" })), [set]);
 });
+
+test("a sheet's own edge margin, spacing and parts in holes: each may be left out, and is checked", () => {
+  const own = { margin: 0, spacing: 9.525, partsInHoles: false };
+  assert.deepEqual(S.readSheet({ ...PC, ...own }).sheet, { ...PC, ...own });
+  assert.deepEqual(S.readSheet({ ...PC, spacing: 5 }).sheet, { ...PC, spacing: 5 });
+  for (const [bad, why] of [
+    [{ margin: -1 }, /edge margin/], [{ margin: "5" }, /edge margin/], [{ margin: 201 }, /edge margin/], [{ margin: null }, /edge margin/],
+    [{ spacing: 0 }, /spacing/], [{ spacing: 101 }, /spacing/], [{ partsInHoles: "no" }, /parts in holes/], [{ partsInHoles: null }, /parts in holes/],
+  ]) assert.match(S.readSheet({ ...PC, ...bad }).problem, why);
+  const [set] = S.putSheet([], { ...PC, ...own, set: "Team" }).items;
+  assert.deepEqual(set.sheets, [{ ...IN, ...own }]);
+});

@@ -25,14 +25,14 @@ async function editor() {
 
 test("making a sheet with zones: the panel's fields follow the zone, Save puts it in storage and in the pill", async () => {
   const world = await editor();
-  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "set", "width", "height"]);
+  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "set", "width", "height", "ownMargin", "ownSpacing", "holes"]);
   await world.type("panel", { name: "PC sheet" });
   await world.press("panel", "add", { name: "PC sheet" });
   assert.equal(field(world, "depth").value, 100);
   await world.type("panel", { depth: 200 });
   await world.press("panel", "add", { depth: 200 });
   await world.type("panel", { kind: "circle" });
-  assert.deepEqual(world.panel.raw.fields.slice(5).map((f) => f.id), ["zone", "kind", "x", "y", "diameter", "repeat"]);
+  assert.deepEqual(world.panel.raw.fields.slice(8).map((f) => f.id), ["zone", "kind", "x", "y", "diameter", "repeat"]);
   await world.type("panel", { repeat: true });
   await world.press("panel", "save", { x: 20, count: 4, stepX: 150 });
   assert.match(world.panel.raw.body, /Saved\./);
@@ -233,4 +233,36 @@ test("storage is full: said, and what was being changed is still there", async (
   await world.press("panel", "save", { name: "PC", set: "Team" });
   assert.match(world.panel.raw.body, /Couldn't save it: .*full/);
   assert.equal(field(world, "name").value, "PC");
+});
+
+test("a sheet's own edge margin, spacing and parts in holes go in; one without them takes the settings and the pill", async () => {
+  const world = await loadNest({ exportText: "" });
+  await upload(world, [{ ...PLAIN, margin: 0, spacing: 9.525, partsInHoles: false }, { ...PLAIN, name: "Plain" }]);
+  await world.setSettings({ margin: 7, partsInHoles: true });
+  await world.select(["hf1"]);
+  // without the feature's Parts in holes box it can't be kept: not put in
+  await world.clickLine("nest", { sheet: "saved:Offcut", spacing: "mm:3" });
+  assert.match(world.notes.at(-1), /has its own Parts in holes, which needs a newer/);
+  assert.equal(inserted(world).length, 0);
+  await world.setSettings({ linkedRef: "My sheet layout" });
+  await world.clickLine("nest", { sheet: "saved:Offcut", spacing: "mm:3" });
+  await world.clickLine("nest", { sheet: "saved:Plain", spacing: "mm:3" });
+  const got = inserted(world).map((f) => [f.params.margin, f.params.distance, f.params.partsInHoles]);
+  assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["7 mm", "3 mm", undefined]]);
+});
+
+test("they are set in the panel, and taken off again", async () => {
+  const world = await editor();
+  await world.type("panel", { ownMargin: true });
+  assert.equal(field(world, "margin").value, 10);
+  await world.type("panel", { ownSpacing: true });
+  await world.press("panel", "save", { name: "A", margin: 0, spacing: 6, holes: "no" });
+  const { margin, spacing, partsInHoles } = world.storage.sheets[0];
+  assert.deepEqual([margin, spacing, partsInHoles], [0, 6, false]);
+  await world.press("panel", "save", { spacing: "" });
+  assert.match(world.panel.raw.body, /Not saved: Spacing is empty/);
+  await world.type("panel", { ownMargin: false });
+  await world.type("panel", { ownSpacing: false });
+  await world.press("panel", "save", { holes: "setting" });
+  assert.deepEqual(Object.keys(world.storage.sheets[0]), ["format", "name", "width", "height", "zones"]);
 });
