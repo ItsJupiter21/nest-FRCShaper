@@ -25,6 +25,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
   const kept = new Map(); // unsaved changes to the sheets not shown: the saved sheet's key (null: the new one) → { draft, base, zone }
   let zone = -1;
   let said = "";
+  let use = null; // what to do with the sheet once it is saved (New settings… in the line): nest on it
   let saving = false;
   let removing = false; // Remove this sheet was pressed once
 
@@ -104,7 +105,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
     },
   });
   const buttons = () => [
-    { id: "save", label: "Save", disabled: saving, onClick: (v) => save(v) },
+    { id: "save", label: use ? "Save and nest" : "Save", disabled: saving, onClick: (v) => save(v) },
     {
       id: "add",
       label: "Add a no-go zone",
@@ -163,7 +164,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
     { id: "files", label: "⚙", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() },
   ];
 
-  const spec = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => (panel = null) });
+  const spec = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => (panel = use = null) });
   /** All of it: other fields, or other values in them. */
   const draw = () => panel?.update(spec());
   /** All but the fields: the person may be typing in one. */
@@ -258,6 +259,7 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
 
   async function save(v) {
     if (saving) return;
+    let sheet = null;
     take(v);
     // (an empty number, or one out of its range, isn't in `v`: said, not saved as what it was before)
     const missing = fields().filter((f) => f.type === "number" && typeof v[f.id] !== "number");
@@ -278,11 +280,20 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
         await load();
         said = `Saved. "${draft.name}" is in the Sheet choices now.`;
         await saved();
+        sheet = put.sheet;
       }
     } catch (e) {
       said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
     } finally {
       saving = false;
+    }
+    if (sheet && use) {
+      const then = use, open = panel;
+      const done = await then(sheet);
+      if (done !== false) {
+        use = panel = null;
+        return open?.close();
+      }
     }
     return draw();
   }
@@ -353,14 +364,26 @@ export function createEditor({ api, kerf, usual, read, write, saved }) {
   }
 
   return {
-    async open() {
+    /** `use(sheet)`: starts on a new sheet and, once one is saved, does this with it in that click; false from it: nothing went in. */
+    async open({ use: then = null } = {}) {
       said = "";
       removing = false;
+      use = then;
       await load();
       refresh();
+      if (use && was !== null) {
+        putAway();
+        show(null);
+      }
       if (panel) return draw();
-      if (was === null && !unsaved() && keys.length) show(keys[0]);
+      if (!use && was === null && !unsaved() && keys.length) show(keys[0]);
       panel = await api.ui.panel(spec());
+    },
+    /** What would be nested is gone: only saving is left. */
+    forget() {
+      if (!use) return;
+      use = null;
+      return redraw();
     },
     /** The saved sheets changed on FRCShaper's settings page. */
     async changed() {

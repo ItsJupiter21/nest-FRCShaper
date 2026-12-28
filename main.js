@@ -13014,7 +13014,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     return null;
   }
   var lengthExpr = (mm2) => `${trim(mm2, 6)} mm`;
-  var CUSTOM = "custom";
+  var NEW_SETTINGS = "new";
   function savedLabel(sheet, units2) {
     const size = sheetLabel({ w: sheet.w, h: sheet.h }, units2);
     const n = sheet.zones?.length ?? 0;
@@ -13034,13 +13034,14 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         default: "these"
       });
     if (saved.length) {
-      const options = [...saved.map((s) => ({ id: s.id, label: savedLabel(s, units2) })), { id: CUSTOM, label: "Custom\u2026" }];
-      return [...pills, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
+      const use = [{ id: "saved", label: "Use saved settings" }, { id: NEW_SETTINGS, label: "New settings\u2026" }];
+      const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units2) }));
+      return [...pills, { id: "use", label: "Settings", options: use, default: "saved" }, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
     }
     pills.push({
       id: "sheet",
       label: "Sheet",
-      options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units2) })),
+      options: [...sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units2) })), { id: NEW_SETTINGS, label: "New settings\u2026" }],
       default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id
     });
     pills.push({ id: "spacing", label: "Part gap", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
@@ -15084,6 +15085,7 @@ px (96 to the inch)?" };
     const kept = /* @__PURE__ */ new Map();
     let zone = -1;
     let said = "";
+    let use = null;
     let saving = false;
     let removing = false;
     const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
@@ -15155,7 +15157,7 @@ px (96 to the inch)?" };
       }
     });
     const buttons = () => [
-      { id: "save", label: "Save", disabled: saving, onClick: (v) => save(v) },
+      { id: "save", label: use ? "Save and nest" : "Save", disabled: saving, onClick: (v) => save(v) },
       {
         id: "add",
         label: "Add a no-go zone",
@@ -15213,7 +15215,7 @@ px (96 to the inch)?" };
       { id: "open", label: "\u21E7", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
       { id: "files", label: "\u2699", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }
     ];
-    const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = null });
+    const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = use = null });
     const draw = () => panel?.update(spec2());
     const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
     function take(v) {
@@ -15295,6 +15297,7 @@ px (96 to the inch)?" };
     }
     async function save(v) {
       if (saving) return;
+      let sheet = null;
       take(v);
       const missing = fields().filter((f) => f.type === "number" && typeof v[f.id] !== "number");
       if (missing.length) {
@@ -15314,11 +15317,20 @@ px (96 to the inch)?" };
           await load();
           said = `Saved. "${draft.name}" is in the Sheet choices now.`;
           await saved();
+          sheet = put.sheet;
         }
       } catch (e) {
         said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
       } finally {
         saving = false;
+      }
+      if (sheet && use) {
+        const then = use, open = panel;
+        const done = await then(sheet);
+        if (done !== false) {
+          use = panel = null;
+          return open?.close();
+        }
       }
       return draw();
     }
@@ -15383,14 +15395,26 @@ px (96 to the inch)?" };
       return draw();
     }
     return {
-      async open() {
+      /** `use(sheet)`: starts on a new sheet and, once one is saved, does this with it in that click; false from it: nothing went in. */
+      async open({ use: then = null } = {}) {
         said = "";
         removing = false;
+        use = then;
         await load();
         refresh();
+        if (use && was !== null) {
+          putAway();
+          show2(null);
+        }
         if (panel) return draw();
-        if (was === null && !unsaved() && keys2.length) show2(keys2[0]);
+        if (!use && was === null && !unsaved() && keys2.length) show2(keys2[0]);
         panel = await api.ui.panel(spec2());
+      },
+      /** What would be nested is gone: only saving is left. */
+      forget() {
+        if (!use) return;
+        use = null;
+        return redraw();
       },
       /** The saved sheets changed on FRCShaper's settings page. */
       async changed() {
@@ -30154,61 +30178,18 @@ ENDTAB"];
     await loadSheets();
     const every = result2.parts.length === 1 || values.parts === "all";
     const what = { every, thickness: result2.thickness, parts: result2.parts };
-    if (values.sheet === CUSTOM) return askCustom(what, result2.label);
+    if (values.use === NEW_SETTINGS || values.sheet === NEW_SETTINGS)
+      return editor.open({ use: (sheet2) => insertOn(what, offered([sheet2])[0]) });
     const sheet = [...savedSheets, ...sheetsNow()].find((s) => s.id === values.sheet);
     if (!sheet) {
       await frcshaper.ui.note("That sheet isn't among your saved sheets any more. Pick another one.");
       return;
     }
-    const spacing = spacingOf(values.spacing) ?? spacingOf(defaultSpacing(units));
+    return insertOn(what, sheet, values.spacing);
+  }
+  function insertOn(what, sheet, pill) {
+    const spacing = spacingOf(pill) ?? spacingOf(defaultSpacing(units));
     return insert({ ...what, sheet, spacingExpr: sheet.spacing === void 0 ? spacing.expr : lengthExpr(sheet.spacing) });
-  }
-  var customCard = null;
-  function closeCustom() {
-    const card = customCard;
-    customCard = null;
-    return card?.close();
-  }
-  async function askCustom(what, title, start = null) {
-    await closeCustom();
-    const mine = ownSettings();
-    const last = start ?? await frcshaper.storage.get("custom").catch(() => null) ?? {};
-    const sheets = sheetsNow();
-    const known = (id) => sheets.some((s) => s.id === id);
-    const number = (v, { min, max }, otherwise) => typeof v === "number" && v >= min && v <= max ? v : otherwise;
-    const fields = [
-      {
-        id: "sheet",
-        type: "pick",
-        label: "Sheet",
-        options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })),
-        value: known(last.sheet) ? last.sheet : known(settings.sheet) ? settings.sheet : sheets[0].id
-      },
-      { id: "spacing", type: "number", unit: "mm", label: "Part gap", ...SPACING, value: number(last.spacing, SPACING, spacingOf(defaultSpacing(units)).mm) },
-      { id: "margin", type: "number", unit: "mm", label: "Margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
-      { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? mine.partsInHoles },
-      { id: "commonLine", type: "switch", label: "Common-line cutting", value: start?.commonLine ?? mine.commonLine },
-      { id: "kerf", type: "number", unit: "mm", label: "Kerf", ...KERF, value: number(start?.kerf, KERF, mine.kerf) }
-    ];
-    let going = false;
-    const nest = async (v) => {
-      if (going) return;
-      const bad = fields.filter((f) => f.type === "number" && (f.id !== "kerf" || v.commonLine) && typeof v[f.id] !== "number").map((f) => f.label);
-      if (bad.length) return customCard?.update({ body: `${bad.join(" and ")} ${bad.length > 1 ? "are" : "is"} empty or out of range.` });
-      const sheet = sheets.find((s) => s.id === v.sheet);
-      if (!sheet) return;
-      going = true;
-      await closeCustom();
-      frcshaper.storage.set("custom", { sheet: v.sheet, spacing: v.spacing }).catch((e) => frcshaper.log("Nest: couldn't keep the custom sheet", why(e)));
-      const done = await insert({ ...what, sheet: { ...sheet, margin: v.margin, partsInHoles: v.partsInHoles, commonLine: v.commonLine, kerf: v.kerf }, spacingExpr: lengthExpr(v.spacing) });
-      if (done === false) await askCustom(what, title, v);
-    };
-    customCard = await frcshaper.ui.card({
-      title,
-      fields,
-      buttons: [{ id: "nest", label: "Nest", key: "Enter", onClick: nest }],
-      onClose: () => customCard = null
-    });
   }
   async function insert({ every, thickness, parts, sheet, spacingExpr }) {
     const zones = sheet.zones?.length ? sheet.zones : null;
@@ -30652,7 +30633,7 @@ t than this Nest has. Change it in the settings instead."
     });
     frcshaper.on("tab", (ctx) => {
       units = ctx.units;
-      closeCustom();
+      editor.forget();
       featuresRead = null;
       outlines.clear();
     });

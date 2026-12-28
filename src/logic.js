@@ -154,8 +154,8 @@ export function spacingOf(id) {
 /** A length in mm as an expression for Onshape ("12.7 mm"): to the nanometre, so inch values stay exact. */
 export const lengthExpr = (mm) => `${trim(mm, 6)} mm`;
 
-/** The Sheet pill's last choice, once there are saved sheets: a card asks for the rest (main.js askCustom). */
-export const CUSTOM = "custom";
+/** The choice that opens the Saved sheets panel on a new one; saved there, it is used (main.js runLine). */
+export const NEW_SETTINGS = "new";
 
 /** A saved sheet as a choice, with what it gives: "TR PC · 1000 × 600, 3 no-go zones", as far as it fits in the 60 characters. */
 export function savedLabel(sheet, units) {
@@ -166,8 +166,8 @@ export function savedLabel(sheet, units) {
 }
 
 /**
- * The pills for the picked parts (Parts only with 2+ picked). With `saved` sheets the Sheet pill has only those, then Custom…, and
- * there is no Part gap pill: a sheet has its own, and Custom… asks. Without: `sheets` and the spacing.
+ * The pills for the picked parts (Parts only with 2+ picked). With `saved` sheets: saved settings or
+ * new ones, and which saved sheet; no Part gap pill, as a sheet has its own. Without: `sheets`, with new settings last, and the spacing.
  */
 export function linePills({ picks, thickness, units, sheets, sheetDefault, saved = [] }) {
   const pills = [];
@@ -182,13 +182,14 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault, saved
       default: "these",
     });
   if (saved.length) {
-    const options = [...saved.map((s) => ({ id: s.id, label: savedLabel(s, units) })), { id: CUSTOM, label: "Custom…" }];
-    return [...pills, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
+    const use = [{ id: "saved", label: "Use saved settings" }, { id: NEW_SETTINGS, label: "New settings…" }];
+    const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units) }));
+    return [...pills, { id: "use", label: "Settings", options: use, default: "saved" }, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
   }
   pills.push({
     id: "sheet",
     label: "Sheet",
-    options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })),
+    options: [...sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })), { id: NEW_SETTINGS, label: "New settings…" }],
     default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id,
   });
   pills.push({ id: "spacing", label: "Part gap", options: spacingOptions(units), default: defaultSpacing(units), max: MAX_CUSTOM_SPACING });
