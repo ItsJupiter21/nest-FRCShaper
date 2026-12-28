@@ -25,14 +25,14 @@ async function editor() {
 
 test("making a sheet with zones: the panel's fields follow the zone, Save puts it in storage and in the pill", async () => {
   const world = await editor();
-  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "width", "height"]);
+  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "set", "width", "height"]);
   await world.type("panel", { name: "PC sheet" });
   await world.press("panel", "add", { name: "PC sheet" });
   assert.equal(field(world, "depth").value, 100);
   await world.type("panel", { depth: 200 });
   await world.press("panel", "add", { depth: 200 });
   await world.type("panel", { kind: "circle" });
-  assert.deepEqual(world.panel.raw.fields.slice(4).map((f) => f.id), ["zone", "kind", "x", "y", "diameter", "repeat"]);
+  assert.deepEqual(world.panel.raw.fields.slice(5).map((f) => f.id), ["zone", "kind", "x", "y", "diameter", "repeat"]);
   await world.type("panel", { repeat: true });
   await world.press("panel", "save", { x: 20, count: 4, stepX: 150 });
   assert.match(world.panel.raw.body, /Saved\./);
@@ -193,4 +193,44 @@ test("all the way: a saved sheet with a blocked side and four clamps is packed c
   assert.deepEqual(checkLayout(data, layout).problems, []);
   // the feature tells by these that it was made for these zones
   assert.equal(layout.settings.check, JSON.parse(exportText).settings.check);
+});
+
+test("a set in one uploaded file: PC and Wood are each a choice, and go in with their own size and zones", async () => {
+  const world = await loadNest({ exportText: "" });
+  const { format, ...pc } = PC;
+  await upload(world, [{ format, name: "Team sheets", sheets: [{ ...pc, name: "PC" }, { name: "Wood", width: 1200, height: 800, zones: [] }, { name: "Bad" }] }]);
+  assert.match(world.notes.at(-1), /"Bad \(in Team sheets\)" can't be used/);
+  await world.setSettings({ linkedRef: "My sheet layout" });
+  await world.select(["hf1"]);
+  const options = (await pill(world)).options.slice(-2);
+  assert.deepEqual(options.map((o) => o.label), ["PC", "Wood"]);
+  for (const o of options) await world.clickLine("nest", { sheet: o.id });
+  const got = inserted(world).map((f) => [f.params.width, f.params.zones?.length]);
+  assert.deepEqual(got, [["1000 mm", 1], ["1200 mm", undefined]]);
+});
+
+test("a set made in the panel: the same Set name puts sheets in one file; Remove this sheet asks once more", async () => {
+  const world = await editor();
+  await world.press("panel", "save", { name: "PC", set: "Team" });
+  await world.press("panel", "copy");
+  assert.equal(field(world, "set").value, "Team");
+  await world.press("panel", "save", { name: "Wood", width: 1200 });
+  assert.deepEqual(world.storage.sheets.map((x) => [x.name, x.sheets.map((s) => [s.name, s.width])]), [["Team", [["PC", 1000], ["Wood", 1200]]]]);
+  await world.press("panel", "drop");
+  assert.equal(world.storage.sheets[0].sheets.length, 2);
+  await world.type("panel", { width: 1300 }); // anything else: asked again
+  await world.press("panel", "drop");
+  assert.equal(world.storage.sheets[0].sheets.length, 2);
+  await world.press("panel", "drop");
+  assert.deepEqual(world.storage.sheets[0].sheets.map((s) => s.name), ["PC"]);
+  assert.equal(field(world, "name").value, "PC");
+  assert.ok(world.panel.raw.buttons.length <= 6);
+});
+
+test("storage is full: said, and what was being changed is still there", async () => {
+  const world = await editor();
+  world.storage.other = "x".repeat(100 * 1024 - 60);
+  await world.press("panel", "save", { name: "PC", set: "Team" });
+  assert.match(world.panel.raw.body, /Couldn't save it: .*full/);
+  assert.equal(field(world, "name").value, "PC");
 });

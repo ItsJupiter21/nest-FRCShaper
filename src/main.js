@@ -70,7 +70,7 @@ let toldBroken = "";
 async function loadSheets() {
   try {
     const { sheets, broken } = readSheets(await frcshaper.storage.get("sheets"));
-    savedSheets = sheets.map(offered);
+    savedSheets = offered(sheets);
     // (an uploaded file is only checked here: said once)
     const text = broken.map((b) => `"${b.name}" can't be used as a sheet: ${b.problem}`).join("\n");
     if (text && text !== toldBroken) await frcshaper.ui.note(text);

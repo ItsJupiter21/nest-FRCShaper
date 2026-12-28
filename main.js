@@ -13314,6 +13314,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   var ZONE = { min: 0.1, max: 1e4 };
   var REPEAT = { min: 2, max: 100 };
   var NAME_MAX = 34;
+  var SET_MAX = 60;
   var KINDS = { strip: "Side strip", rectangle: "Rectangle", circle: "Circle" };
   var SIDES = { right: "Right", left: "Left", top: "Top", bottom: "Bottom" };
   var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -13360,28 +13361,104 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (s.left + s.right >= v.width || s.top + s.bottom >= v.height) return { problem: "Its side strips cover the whole sheet." };
     return { sheet: { format: SHEET_FORMAT, name, width: v.width, height: v.height, zones } };
   }
+  var isSet = (item) => isObject(item) && item.sheets !== void 0;
+  var nameOf = (x) => typeof x?.name === "string" ? x.name.trim() : "";
+  var readIn = (s) => readSheet(isObject(s) ? { format: SHEET_FORMAT, ...s } : s);
+  var keyOf = (sheet) => JSON.stringify([sheet.set ?? "", sheet.name]);
   function readSheets(stored) {
-    const sheets = [], broken = [], names = /* @__PURE__ */ new Set();
-    for (const item of Array.isArray(stored) ? stored : []) {
-      const { sheet, problem } = readSheet(item);
-      const name = sheet?.name ?? String(item?.name ?? "A sheet without a name").slice(0, NAME_MAX);
+    const sheets = [], broken = [], items = /* @__PURE__ */ new Set(), keys2 = /* @__PURE__ */ new Set();
+    const add = ({ sheet, problem }, raw, set) => {
+      const own2 = nameOf(sheet ?? raw).slice(0, NAME_MAX) || "A sheet without a name";
+      const name = set ? `${own2} (in ${set})` : own2;
+      if (sheet && set) sheet.set = set;
       if (problem) broken.push({ name, problem });
-      else if (names.has(name)) broken.push({ name, problem: "Another sheet has this name." });
-      else names.add(name) && sheets.push(sheet);
+      else if (keys2.has(keyOf(sheet))) broken.push({ name, problem: "Another sheet has this name." });
+      else if (sheets.length >= MAX_SHEETS) broken.push({ name, problem: `Nest offers ${MAX_SHEETS} sheets at most.` });
+      else keys2.add(keyOf(sheet)) && sheets.push(sheet);
+    };
+    for (const item of Array.isArray(stored) ? stored : []) {
+      const set = nameOf(item);
+      if (!isSet(item)) {
+        add(readSheet(item), item);
+        continue;
+      }
+      const problem = item.format !== SHEET_FORMAT ? "It isn't a set of this version of Nest." : !set || set.length > SET_MAX ? `A set needs a name of at most ${SET_MAX} characters.` : items.has(set) ?
+      "Another set has this name." : !Array.isArray(item.sheets) || !item.sheets.length ? "There are no sheets in it." : null;
+      if (problem) {
+        broken.push({ name: set.slice(0, SET_MAX) || "A set without a name", problem });
+        continue;
+      }
+      items.add(set);
+      for (const s of item.sheets) add(readIn(s), s, set);
     }
     return { sheets, broken };
+  }
+  function find(items, key) {
+    if (key === null) return null;
+    const [set, name] = JSON.parse(key);
+    const i = items.findIndex((x) => nameOf(x) === (set || name) && isSet(x) === !!set);
+    if (i < 0 || !set) return i < 0 ? null : [i, -1];
+    const j = Array.isArray(items[i].sheets) ? items[i].sheets.findIndex((s) => nameOf(s) === name) : -1;
+    return j < 0 ? null : [i, j];
+  }
+  var without = (items, [i, j]) => items.flatMap((x, k) => {
+    if (k !== i) return [x];
+    const sheets = j < 0 ? [] : x.sheets.filter((_, n) => n !== j);
+    return sheets.length ? [{ ...x, sheets }] : [];
+  });
+  function removeSheet(stored, was) {
+    const items = Array.isArray(stored) ? stored : [];
+    const at = find(items, was);
+    return at ? without(items, at) : items;
   }
   function putSheet(stored, draft, was = null) {
     const { sheet, problem } = readSheet({ ...draft, format: SHEET_FORMAT });
     if (problem) return { problem };
+    const set = typeof draft.set === "string" ? draft.set.trim() : "";
+    if (set.length > SET_MAX) return { problem: `Give its set a name of at most ${SET_MAX} characters.` };
     const items = Array.isArray(stored) ? stored : [];
-    const nameOf2 = (x) => typeof x?.name === "string" ? x.name.trim() : null;
-    const at = was === null ? -1 : items.findIndex((x) => nameOf2(x) === was);
-    if (items.some((x, i) => i !== at && nameOf2(x) === sheet.name)) return { problem: `You already have a sheet called "${sheet.name}".` };
-    if (at < 0 && items.length >= MAX_SHEETS) return { problem: `There's room for ${MAX_SHEETS} sheets. Remove one first.` };
-    return { sheet, items: at < 0 ? [...items, sheet] : items.map((x, i) => i === at ? sheet : x) };
+    const at = find(items, was);
+    if (!at && items.reduce((n, x) => n + (Array.isArray(x?.sheets) ? x.sheets.length : 1), 0) >= MAX_SHEETS)
+      return { problem: `There's room for ${MAX_SHEETS} sheets, those in sets counted. Remove one first.` };
+    const taken = { problem: `You already have a sheet called "${sheet.name}"${set ? ` in "${set}"` : ""}.` };
+    const one = `FRCShaper keeps one file by a name. Pick another name.`;
+    if (!set) {
+      const other = items.findIndex((x, i2) => nameOf(x) === sheet.name && !(at?.[0] === i2 && (at[1] < 0 || x.sheets.length === 1)));
+      if (other >= 0) return isSet(items[other]) ? { problem: `You already have a set called "${sheet.name}", and ${one}` } : taken;
+      if (at && at[1] < 0) return { sheet, items: items.map((x, i2) => i2 === at[0] ? sheet : x) };
+      return { sheet, items: [...at ? without(items, at) : items, sheet] };
+    }
+    const { format, ...inSet } = sheet;
+    const i = items.findIndex((x, k) => nameOf(x) === set && !(at?.[0] === k && at[1] < 0));
+    const made = { sheet: { ...sheet, set } };
+    if (i < 0) return { ...made, items: [...at ? without(items, at) : items, { format: SHEET_FORMAT, name: set, sheets: [inSet] }] };
+    if (!isSet(items[i])) return { problem: `You already have a sheet called "${set}", and ${one}` };
+    if (!Array.isArray(items[i].sheets) || items[i].format !== SHEET_FORMAT) return { problem: `The set "${set}" can't be used. Remove it, or pick another name.` };
+    const here = at?.[0] === i ? at[1] : -1;
+    if (items[i].sheets.some((s, k) => k !== here && nameOf(s) === sheet.name)) return taken;
+    const sheets = here < 0 ? [...items[i].sheets, inSet] : items[i].sheets.map((s, k) => k === here ? inSet : s);
+    const next = items.map((x, k) => k === i ? { ...x, sheets } : x);
+    return { ...made, items: at && here < 0 ? without(next, at) : next };
   }
-  var offered = (sheet) => ({ id: `saved:${sheet.name}`, label: sheet.name, w: sheet.width, h: sheet.height, zones: sheet.zones });
+  var labelsOf = (sheets) => sheets.map((s) => {
+    if (!s.set || sheets.filter((x) => x.name === s.name).length < 2) return s.name;
+    const room = 60 - s.name.length - 3;
+    return `${s.name} (${s.set.length > room ? `${s.set.slice(0, room - 1)}\u2026` : s.set})`;
+  });
+  function hash(text) {
+    let a = 3735928559, b = 1103547991;
+    for (let i = 0; i < text.length; i++) {
+      a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
+      b = Math.imul(b ^ text.charCodeAt(i), 1597334677);
+    }
+    a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909);
+    b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+  var offered = (sheets) => {
+    const labels = labelsOf(sheets);
+    return sheets.map((s, i) => ({ id: s.set ? `set:${hash(keyOf(s))}` : `saved:${s.name}`, label: labels[i], w: s.width, h: s.height, zones: s.zones }));
+  };
   var mm = (v) => `${Number(v.toFixed(6))} mm`;
   var zoneRows = (zones) => zones.map((z) => {
     if (z.kind === "strip") return { zoneKind: "STRIP", zoneSide: z.side.toUpperCase(), zoneDepth: mm(z.depth) };
@@ -13425,7 +13502,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
 
   // src/editor.js
   var NEW = "new";
-  var FRESH = { name: "", width: 1e3, height: 600, zones: [] };
+  var FRESH = { set: "", name: "", width: 1e3, height: 600, zones: [] };
   var ZONES = {
     strip: { kind: "strip", side: "right", depth: 100 },
     rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
@@ -13433,7 +13510,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   };
   function createEditor({ api, read, write, saved }) {
     let panel = null;
-    let names = [];
+    let sheets = [];
+    let keys2 = [];
     let broken = [];
     let was = null;
     let draft = structuredClone(FRESH);
@@ -13442,15 +13520,16 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     let zone = -1;
     let said = "";
     let saving = false;
+    let removing = false;
     const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
     const putAway = () => unsaved() ? kept.set(was, { draft, base, zone }) : kept.delete(was);
-    function show2(name) {
-      const sheet = sheets.find((s) => s.name === name);
-      was = sheet ? sheet.name : null;
+    function show2(key) {
+      const sheet = sheets[keys2.indexOf(key)];
+      was = sheet ? key : null;
       const mine = kept.get(was);
       if (mine) ({ draft, base, zone } = mine);
       else {
-        draft = structuredClone(sheet ?? FRESH);
+        draft = structuredClone({ ...FRESH, ...sheet });
         base = structuredClone(draft);
         zone = draft.zones.length ? 0 : -1;
       }
@@ -13460,8 +13539,9 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
     function fields() {
       const out = [
-        pick("which", "Sheet", was === null ? NEW : `s${names.indexOf(was)}`, { ...Object.fromEntries(names.map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
+        pick("which", "Sheet", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
         { id: "name", type: "text", label: "Name", value: draft.name },
+        { id: "set", type: "text", label: "Set (its sheets are one file)", value: draft.set },
         mm2("width", "Width", draft.width, SIDE),
         mm2("height", "Height", draft.height, SIDE)
       ];
@@ -13545,6 +13625,16 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
           return draw();
         }
       },
+      {
+        id: "drop",
+        label: removing ? "Press again to remove it" : "Remove this sheet",
+        disabled: was === null || saving,
+        onClick: () => {
+          if (removing) return drop();
+          removing = true;
+          return redraw();
+        }
+      },
       { id: "files", label: "Download, upload, remove\u2026", onClick: () => api.settings.open() }
     ];
     const spec2 = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), onChange: change, onClose: () => panel = null });
@@ -13552,7 +13642,9 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
     function take(v) {
       const put = (o, key, value) => typeof value === typeof o[key] && (o[key] = value);
+      removing = false;
       put(draft, "name", v.name);
+      put(draft, "set", v.set);
       put(draft, "width", v.width);
       put(draft, "height", v.height);
       let other = false;
@@ -13584,8 +13676,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     }
     async function change(v) {
       said = "";
-      const shown = was === null ? NEW : `s${names.indexOf(was)}`;
-      if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : names[Number(v.which.slice(1))]);
+      const shown = was === null ? NEW : `s${keys2.indexOf(was)}`;
+      if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : keys2[Number(v.which.slice(1))]);
       const other = take(v);
       const next = typeof v.zone === "string" ? Number(v.zone.slice(1)) : zone;
       if (next !== zone && draft.zones[next]) {
@@ -13594,23 +13686,23 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       }
       return other ? draw() : redraw();
     }
-    async function choose(name) {
+    async function choose(key) {
+      removing = false;
       putAway();
       await load();
-      show2(name);
+      show2(key);
       return draw();
     }
     function refresh() {
       if (was === null) return;
-      if (!names.includes(was)) {
+      if (!keys2.includes(was)) {
         if (unsaved() && !kept.has(null)) [was, base] = [null, structuredClone(FRESH)];
         else show2(null);
       } else if (!unsaved()) show2(was);
     }
-    let sheets = [];
     async function load() {
       ({ sheets, broken } = readSheets(await read()));
-      names = sheets.map((s) => s.name);
+      keys2 = sheets.map(keyOf);
     }
     async function save(v) {
       if (saving) return;
@@ -13627,12 +13719,12 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         else {
           await write(put.items);
           kept.delete(was);
-          was = put.sheet.name;
-          draft = structuredClone(put.sheet);
+          was = keyOf(put.sheet);
+          draft = structuredClone({ ...FRESH, ...put.sheet });
           base = structuredClone(draft);
           await load();
-          said = `Saved. "${was}" is in the Sheet choices now.`;
-          await saved(was);
+          said = `Saved. "${draft.name}" is in the Sheet choices now.`;
+          await saved();
         }
       } catch (e) {
         said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
@@ -13641,13 +13733,32 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       }
       return draw();
     }
+    async function drop() {
+      if (saving) return;
+      [saving, removing] = [true, false];
+      try {
+        const { name } = draft;
+        await write(removeSheet(await read(), was));
+        kept.delete(was);
+        await load();
+        show2(keys2[0] ?? null);
+        said = `Removed "${name}".`;
+        await saved();
+      } catch (e) {
+        said = `Couldn't remove it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
+      } finally {
+        saving = false;
+      }
+      return draw();
+    }
     return {
       async open() {
         said = "";
+        removing = false;
         await load();
         refresh();
         if (panel) return draw();
-        if (was === null && !unsaved() && names.length) show2(names[0]);
+        if (was === null && !unsaved() && keys2.length) show2(keys2[0]);
         panel = await api.ui.panel(spec2());
       },
       /** The saved sheets changed on FRCShaper's settings page. */
@@ -20235,13 +20346,13 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       var EARLIER_SHEETS2 = 0.1;
       var norm4 = (a) => (a % 360 + 360) % 360;
       var round32 = (v) => +v.toFixed(3);
-      function hash(text) {
+      function hash2(text) {
         let h = 2166136261;
         for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
         return h >>> 0;
       }
       function seededRandom(seed) {
-        let a = typeof seed === "number" ? seed >>> 0 : hash(String(seed));
+        let a = typeof seed === "number" ? seed >>> 0 : hash2(String(seed));
         return () => {
           a = a + 1831565813 >>> 0;
           let t = a;
@@ -21024,7 +21135,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const { onBest = () => {
         }, onProgress = () => {
         }, quietMs = QUIET2, maxTries = Infinity, shouldStop = () => false, onFrame } = options;
-        const base = typeof options.seed === "number" ? options.seed >>> 0 : hash2(String(options.seed ?? JSON.stringify(data)));
+        const base = typeof options.seed === "number" ? options.seed >>> 0 : hash22(String(options.seed ?? JSON.stringify(data)));
         const run2 = options.run || ((task, payload) => Promise.resolve(tasks[task](payload)));
         const inFlight = Math.max(1, options.helpers || 0);
         const total = data.parts.reduce((n, p) => n + p.copies, 0);
@@ -21152,7 +21263,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         return { sheets, right: margin + use.used * (width - 2 * margin) + grownBy + 1 };
       }
       var tighter = (a, b) => !a ? b || null : !b ? a : a.sheets !== b.sheets ? a.sheets < b.sheets ? a : b : a.right <= b.right ? a : b;
-      function hash2(text) {
+      function hash22(text) {
         let h = 2166136261;
         for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
         return h >>> 0;
@@ -28266,7 +28377,7 @@ ENDTAB"];
   async function loadSheets() {
     try {
       const { sheets, broken } = readSheets(await frcshaper.storage.get("sheets"));
-      savedSheets = sheets.map(offered);
+      savedSheets = offered(sheets);
       const text = broken.map((b) => `"${b.name}" can't be used as a sheet: ${b.problem}`).join("\n");
       if (text && text !== toldBroken) await frcshaper.ui.note(text);
       toldBroken = text;
@@ -28319,7 +28430,7 @@ ENDTAB"];
   var judged = { key: null, result: { hide: true } };
   var judging = null;
   var judgingKey = null;
-  var keyOf = (items) => items.map((i) => i.handle).join(" ");
+  var keyOf2 = (items) => items.map((i) => i.handle).join(" ");
   function partsOf(items) {
     const parts = [];
     for (const it of items) {
@@ -28342,7 +28453,7 @@ ENDTAB"];
     return judgePicks(withOutlines, units);
   }
   function rejudge(items) {
-    const key = keyOf(items);
+    const key = keyOf2(items);
     judgingKey = key;
     const mine = judging = judge(items).catch(() => ({ hide: true })).then(async (result2) => {
       if (judging !== mine) return;
@@ -28366,7 +28477,7 @@ ENDTAB"];
       // FRCShaper checks this; `when` says the rest (flat, same thickness, the Part Studio's features)
       match: { items: [{ kind: "any", count: "many" }], tab: "partStudio" },
       when: async (selection) => {
-        const key = keyOf(selection);
+        const key = keyOf2(selection);
         if (judged.key !== key && judgingKey !== key) rejudge(selection);
         if (judged.key !== key && judging) await within(judging, 150);
         return judged.key === key && !judged.result.hide;
@@ -28376,7 +28487,7 @@ ENDTAB"];
     });
   }
   async function runLine(selection, values) {
-    let result2 = judged.key === keyOf(selection) ? judged.result : await judge(selection);
+    let result2 = judged.key === keyOf2(selection) ? judged.result : await judge(selection);
     if (result2.hide) return;
     if (!result2.ok) {
       await frcshaper.ui.note(result2.why.replace(/^\w/, (c) => c.toUpperCase()) + (/[.!]$/.test(result2.why) ? "" : "."));
@@ -28497,7 +28608,7 @@ ENDTAB"];
     // the `shown` last applied
     timer: null
   };
-  var nameOf = (handle) => W.features.find((f) => f.handle === handle)?.name ?? "Sheet layout";
+  var nameOf2 = (handle) => W.features.find((f) => f.handle === handle)?.name ?? "Sheet layout";
   var checker = createChecker({ start: () => frcshaper.compute.worker(checkWorker), log: (...a) => frcshaper.log(...a) });
   var NO_DRAWING = { shapes: [] };
   var emptySheet = NO_DRAWING;
@@ -28555,7 +28666,7 @@ ENDTAB"];
     await nestWindow.open();
   }
   function startForCurrent() {
-    const name = nameOf(W.current);
+    const name = nameOf2(W.current);
     const state = W.reads.get(W.current);
     W.note = null;
     const mine = W.data && W.runFor === W.current;
@@ -28777,14 +28888,14 @@ ENDTAB"];
       said = dialogOpen(e) ? "Close the open dialog or sketch in Onshape, then Apply again." : busy(e) ? "FRCShaper is busy. Apply again when it's done." : `Couldn't apply: ${why(e)}`;
     } finally {
       W.applying = false;
-      await result(W.current === feature ? said : `${nameOf(feature)}: ${said}`);
+      await result(W.current === feature ? said : `${nameOf2(feature)}: ${said}`);
     }
   }
   async function relayout() {
     const feature = W.current;
     const opening = nestWindow.opening;
     W.emptying = true;
-    await result(`Emptying ${nameOf(feature)}'s layout, so it lists its parts again\u2026`);
+    await result(`Emptying ${nameOf2(feature)}'s layout, so it lists its parts again\u2026`);
     try {
       await frcshaper.nameStep("Nest");
       if (await within(frcshaper.ps.update(feature, { layout: "" }), APPLY_WAIT) === TIMEOUT)
@@ -28801,7 +28912,7 @@ ENDTAB"];
   async function downloadDxf() {
     const shown = W.shown;
     if (!shown) return;
-    const name = dxfName(nameOf(W.current), shown.sheets);
+    const name = dxfName(nameOf2(W.current), shown.sheets);
     try {
       const text = await checker.dxf(shown.layout);
       await frcshaper.files.save(name, text);

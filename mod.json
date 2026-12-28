@@ -72,7 +72,7 @@
       "id": "sheets",
       "type": "saved",
       "label": "Your sheets",
-      "note": "Sheets with their no-go zones. Make or change one with ▭ at the top of the Nest window.",
+      "note": "Sheets with their no-go zones: one in a file, or a set of them. Make or change one with ▭ at the top of the Nest window.",
       "file": "nestsheet.json",
       "format": "nest-sheet 1",
       "max": 20

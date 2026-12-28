@@ -3,7 +3,7 @@
 import * as Sheets from "./sheets.js";
 
 const NEW = "new"; // the Sheet field's choice for one that isn't saved yet (a saved one is "s0", "s1", …)
-const FRESH = { name: "", width: 1000, height: 600, zones: [] };
+const FRESH = { set: "", name: "", width: 1000, height: 600, zones: [] };
 const ZONES = {
   strip: { kind: "strip", side: "right", depth: 100 },
   rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
@@ -11,30 +11,32 @@ const ZONES = {
 };
 
 /**
- * `api`: frcshaper. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved(name)`: a sheet was saved.
+ * `api`: frcshaper. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved()`: a sheet was saved or removed.
  */
 export function createEditor({ api, read, write, saved }) {
   let panel = null;
-  let names = []; // the saved sheets' names, in the Sheet field's order
+  let sheets = [];
+  let keys = []; // the saved sheets' keys (sheets.js keyOf), in the Sheet field's order
   let broken = [];
-  let was = null; // the saved sheet being changed; null for a new one
+  let was = null; // the key of the saved sheet being changed; null for a new one
   let draft = structuredClone(FRESH);
   let base = structuredClone(FRESH); // the draft as it was saved (or a new one, as it starts)
-  const kept = new Map(); // unsaved changes to the sheets not shown: the saved sheet's name (null: the new one) → { draft, base, zone }
+  const kept = new Map(); // unsaved changes to the sheets not shown: the saved sheet's key (null: the new one) → { draft, base, zone }
   let zone = -1;
   let said = "";
   let saving = false;
+  let removing = false; // Remove this sheet was pressed once
 
   const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
   /** Puts away what isn't saved of the sheet shown, for when it is chosen again. */
   const putAway = () => (unsaved() ? kept.set(was, { draft, base, zone }) : kept.delete(was));
-  function show(name) {
-    const sheet = sheets.find((s) => s.name === name);
-    was = sheet ? sheet.name : null;
+  function show(key) {
+    const sheet = sheets[keys.indexOf(key)];
+    was = sheet ? key : null;
     const mine = kept.get(was);
     if (mine) ({ draft, base, zone } = mine);
     else {
-      draft = structuredClone(sheet ?? FRESH);
+      draft = structuredClone({ ...FRESH, ...sheet });
       base = structuredClone(draft);
       zone = draft.zones.length ? 0 : -1;
     }
@@ -46,8 +48,9 @@ export function createEditor({ api, read, write, saved }) {
 
   function fields() {
     const out = [
-      pick("which", "Sheet", was === null ? NEW : `s${names.indexOf(was)}`, { ...Object.fromEntries(names.map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
+      pick("which", "Sheet", was === null ? NEW : `s${keys.indexOf(was)}`, { ...Object.fromEntries(Sheets.labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
       { id: "name", type: "text", label: "Name", value: draft.name },
+      { id: "set", type: "text", label: "Set (its sheets are one file)", value: draft.set },
       mm("width", "Width", draft.width, Sheets.SIDE),
       mm("height", "Height", draft.height, Sheets.SIDE),
     ];
@@ -135,6 +138,16 @@ export function createEditor({ api, read, write, saved }) {
         return draw();
       },
     },
+    {
+      id: "drop",
+      label: removing ? "Press again to remove it" : "Remove this sheet",
+      disabled: was === null || saving,
+      onClick: () => {
+        if (removing) return drop();
+        removing = true;
+        return redraw();
+      },
+    },
     { id: "files", label: "Download, upload, remove…", onClick: () => api.settings.open() },
   ];
 
@@ -147,7 +160,9 @@ export function createEditor({ api, read, write, saved }) {
   /** The fields' values into the draft. true: the panel needs other fields. (A number out of its range isn't in `v`: the last good one stays.) */
   function take(v) {
     const put = (o, key, value) => typeof value === typeof o[key] && (o[key] = value);
+    removing = false;
     put(draft, "name", v.name);
+    put(draft, "set", v.set);
     put(draft, "width", v.width);
     put(draft, "height", v.height);
     let other = false;
@@ -181,8 +196,8 @@ export function createEditor({ api, read, write, saved }) {
 
   async function change(v) {
     said = "";
-    const shown = was === null ? NEW : `s${names.indexOf(was)}`;
-    if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : names[Number(v.which.slice(1))]);
+    const shown = was === null ? NEW : `s${keys.indexOf(was)}`;
+    if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : keys[Number(v.which.slice(1))]);
     const other = take(v);
     const next = typeof v.zone === "string" ? Number(v.zone.slice(1)) : zone;
     if (next !== zone && draft.zones[next]) {
@@ -193,27 +208,27 @@ export function createEditor({ api, read, write, saved }) {
   }
 
   /** Shows a saved sheet (null: a new one). */
-  async function choose(name) {
+  async function choose(key) {
+    removing = false;
     putAway();
     await load();
-    show(name);
+    show(key);
     return draw();
   }
 
   /** After a load: what is being changed stays; a sheet shown as it was saved is shown as it is now. */
   function refresh() {
     if (was === null) return;
-    if (!names.includes(was)) {
+    if (!keys.includes(was)) {
       // (removed on the settings page: what is shown can be saved again, as a new one)
       if (unsaved() && !kept.has(null)) [was, base] = [null, structuredClone(FRESH)];
       else show(null);
     } else if (!unsaved()) show(was);
   }
 
-  let sheets = [];
   async function load() {
     ({ sheets, broken } = Sheets.readSheets(await read()));
-    names = sheets.map((s) => s.name);
+    keys = sheets.map(Sheets.keyOf);
   }
 
   async function save(v) {
@@ -232,12 +247,12 @@ export function createEditor({ api, read, write, saved }) {
       else {
         await write(put.items);
         kept.delete(was);
-        was = put.sheet.name;
-        draft = structuredClone(put.sheet);
+        was = Sheets.keyOf(put.sheet);
+        draft = structuredClone({ ...FRESH, ...put.sheet });
         base = structuredClone(draft);
         await load();
-        said = `Saved. "${was}" is in the Sheet choices now.`;
-        await saved(was);
+        said = `Saved. "${draft.name}" is in the Sheet choices now.`;
+        await saved();
       }
     } catch (e) {
       said = `Couldn't save it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
@@ -247,13 +262,33 @@ export function createEditor({ api, read, write, saved }) {
     return draw();
   }
 
+  async function drop() {
+    if (saving) return;
+    [saving, removing] = [true, false];
+    try {
+      const { name } = draft;
+      await write(Sheets.removeSheet(await read(), was));
+      kept.delete(was);
+      await load();
+      show(keys[0] ?? null);
+      said = `Removed "${name}".`;
+      await saved();
+    } catch (e) {
+      said = `Couldn't remove it: ${String(e?.message ?? e).replace(/^[^:]*?: /, "")}`;
+    } finally {
+      saving = false;
+    }
+    return draw();
+  }
+
   return {
     async open() {
       said = "";
+      removing = false;
       await load();
       refresh();
       if (panel) return draw();
-      if (was === null && !unsaved() && names.length) show(names[0]);
+      if (was === null && !unsaved() && keys.length) show(keys[0]);
       panel = await api.ui.panel(spec());
     },
     /** The saved sheets changed on FRCShaper's settings page. */

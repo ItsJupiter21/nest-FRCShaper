@@ -72,19 +72,21 @@ test("putting one in: new, changed, renamed; a bad one or a taken name changes n
   const broken = { name: "Old" };
   const list = [PC, broken];
   assert.deepEqual(S.putSheet(list, { ...PC, name: "Alu" }).items.map((x) => x.name), ["PC sheet", "Old", "Alu"]);
-  const renamed = S.putSheet(list, { ...PC, name: "PC 2" }, "PC sheet").items;
+  const renamed = S.putSheet(list, { ...PC, name: "PC 2" }, S.keyOf(PC)).items;
   assert.deepEqual([renamed.map((x) => x.name), renamed[1]], [["PC 2", "Old"], broken]);
   assert.match(S.putSheet(list, PC).problem, /already have/);
-  assert.match(S.putSheet(list, { ...PC, name: "Old" }, "PC sheet").problem, /already have/);
+  assert.match(S.putSheet(list, { ...PC, name: "Old" }, S.keyOf(PC)).problem, /already have/);
   assert.match(S.putSheet(list, { ...PC, width: 1 }).problem, /width/);
   const full = Array.from({ length: S.MAX_SHEETS }, (_, i) => ({ ...PC, name: `S${i}` }));
   assert.match(S.putSheet(full, PC).problem, /room for 20/);
-  assert.ok(S.putSheet(full, { ...PC, name: "S3" }, "S3").items);
+  assert.ok(S.putSheet(full, { ...PC, name: "S3" }, S.keyOf({ name: "S3" })).items);
   assert.deepEqual(list, [PC, broken]);
 });
 
 test("the Sheet pill holds all of them, with their whole ids (FRCShaper: 30 choices, ids of 40, labels of 60)", () => {
-  const most = Array.from({ length: S.MAX_SHEETS }, (_, i) => S.offered({ ...PC, name: String(i).padStart(34, "x") }));
+  const most = S.offered(Array.from({ length: S.MAX_SHEETS }, (_, i) => ({ ...PC, name: String(i >> 1).padStart(34, "x"), ...(i % 2 ? { set: "s".repeat(60) } : {}) })));
+  assert.equal(new Set(most.map((o) => o.id)).size, S.MAX_SHEETS);
+  assert.equal(new Set(most.map((o) => o.label)).size, S.MAX_SHEETS);
   const sheets = sheetsOnOffer([{ w: 700, h: 500 }], most);
   const [pill] = linePills({ picks: 1, thickness: 5, units: "in", sheets, sheetDefault: "own" });
   assert.ok(pill.options.length <= 30);
@@ -123,4 +125,101 @@ test("the drawing: the sheet, and every zone where it is", () => {
   assert.equal(shapes.length, 1 + 1 + 4 + 1);
   assert.deepEqual(shapes[1].points, [800, 0, 1000, 0, 1000, 600, 800, 600]);
   assert.deepEqual(shapes.filter((s) => s.fill === "accent").map((s) => s.id), Array(4).fill("zone1"));
+});
+
+const { format, ...IN } = PC;
+const WOOD = { name: "Wood", width: 1200, height: 800, zones: [] };
+const TEAM = { format, name: "Team sheets", sheets: [IN, WOOD] };
+const inTeam = (s) => S.keyOf({ ...s, set: "Team sheets" });
+const names = (items) => items.map((x) => (x.sheets ? [x.name, ...x.sheets.map((s) => s.name)] : x.name));
+
+test("a set: one item, every sheet in it a choice of its own, beside sheets in files of their own", () => {
+  const { sheets, broken } = S.readSheets([TEAM, { ...PC, name: "Alu" }]);
+  assert.deepEqual(broken, []);
+  assert.deepEqual(sheets.map((s) => [s.set, s.name]), [["Team sheets", "PC sheet"], ["Team sheets", "Wood"], [undefined, "Alu"]]);
+  assert.deepEqual(sheets[0].zones, PC.zones);
+  assert.deepEqual(S.labelsOf(sheets), ["PC sheet", "Wood", "Alu"]);
+});
+
+test("a bad sheet in a set is told with the set's name, and the others of it stay", () => {
+  const { sheets, broken } = S.readSheets([{ ...TEAM, sheets: [{ ...IN, width: 5 }, WOOD, 7, { ...WOOD, height: 700 }, { ...WOOD, name: "B", format: "nest-sheet 2" }] }]);
+  assert.deepEqual(sheets.map((s) => [s.name, s.height]), [["Wood", 800]]);
+  assert.deepEqual(broken.map((b) => b.name), ["PC sheet (in Team sheets)", "A sheet without a name (in Team sheets)", "Wood (in Team sheets)", "B (in Team sheets)"]);
+  assert.match(broken[0].problem, /width and height/);
+});
+
+test("a set that isn't right: told, nothing of it offered", () => {
+  for (const [set, why] of [
+    [{ ...TEAM, format: "nest-sheet 2" }, /isn't a set of this version/],
+    [{ ...TEAM, name: "" }, /needs a name/],
+    [{ ...TEAM, name: "x".repeat(61) }, /needs a name/],
+    [{ ...TEAM, sheets: [] }, /no sheets/],
+    [{ ...TEAM, sheets: { 0: IN } }, /no sheets/],
+    [{ ...TEAM, sheets: null }, /no sheets/],
+  ]) {
+    const r = S.readSheets([set, PC]);
+    assert.deepEqual(r.sheets, [PC]);
+    assert.match(r.broken[0].problem, why);
+  }
+  assert.match(S.readSheets([TEAM, { ...TEAM }]).broken[0].problem, /Another set/);
+});
+
+test("the same name in two places: both offered, with their set, and told apart", () => {
+  const { sheets, broken } = S.readSheets([PC, TEAM, { ...TEAM, name: "Lab" }]);
+  assert.deepEqual(broken, []);
+  const o = S.offered(sheets);
+  assert.deepEqual(o.map((x) => x.label), ["PC sheet", "PC sheet (Team sheets)", "Wood (Team sheets)", "PC sheet (Lab)", "Wood (Lab)"]);
+  assert.equal(new Set(o.map((x) => x.id)).size, 5);
+  assert.equal(S.offered(S.readSheets([{ ...TEAM, sheets: [WOOD, IN] }]).sheets)[1].id, o[1].id); // wherever it is in the set
+});
+
+test("20 sheets at most, those in sets counted: the ones past it are told", () => {
+  const big = { ...TEAM, sheets: Array.from({ length: 15 }, (_, i) => ({ ...WOOD, name: `W${i}` })) };
+  const { sheets, broken } = S.readSheets([big, { ...big, name: "Two" }]);
+  assert.equal(sheets.length, 20);
+  assert.equal(broken.length, 10);
+  assert.match(broken[0].problem, /20 sheets at most/);
+  assert.match(S.putSheet([big, { ...big, name: "Two" }], PC).problem, /room for 20/);
+  assert.ok(S.putSheet([big, { ...big, name: "Two" }], { ...WOOD, name: "New name", set: "Two" }, S.keyOf({ set: "Two", name: "W3" })).items);
+});
+
+test("saving into sets: a new set, one more in it, changed in place, moved out and in; an empty set goes", () => {
+  let { items } = S.putSheet([], { ...PC, set: "Team sheets" });
+  assert.deepEqual(items, [{ ...TEAM, sheets: [IN] }]);
+  ({ items } = S.putSheet(items, { ...WOOD, set: " Team sheets " }));
+  assert.deepEqual(items, [TEAM]);
+  ({ items } = S.putSheet(items, { ...IN, name: "PC 2", set: "Team sheets" }, inTeam(PC)));
+  assert.deepEqual(names(items), [["Team sheets", "PC 2", "Wood"]]);
+  ({ items } = S.putSheet(items, { ...WOOD, set: "" }, inTeam(WOOD)));
+  assert.deepEqual(names(items), [["Team sheets", "PC 2"], "Wood"]);
+  assert.deepEqual(items[1], { format, ...WOOD });
+  ({ items } = S.putSheet(items, { ...IN, name: "PC 2", set: "Lab" }, inTeam({ name: "PC 2" })));
+  assert.deepEqual(names(items), ["Wood", ["Lab", "PC 2"]]);
+  ({ items } = S.putSheet(items, { ...WOOD, set: "Lab" }, S.keyOf(WOOD)));
+  assert.deepEqual(names(items), [["Lab", "PC 2", "Wood"]]);
+  // a sheet may take its own old name as its set's, and the only sheet of a set the set's
+  assert.deepEqual(names(S.putSheet([PC], { ...PC, set: "PC sheet" }, S.keyOf(PC)).items), [["PC sheet", "PC sheet"]]);
+  assert.deepEqual(names(S.putSheet([{ ...TEAM, sheets: [IN] }], { ...IN, name: "Team sheets", set: "" }, inTeam(PC)).items), ["Team sheets"]);
+});
+
+test("names in sets: two files can't have one name; a refusal changes nothing", () => {
+  const list = [TEAM, { ...PC, name: "Alu" }];
+  const before = structuredClone(list);
+  assert.match(S.putSheet(list, { ...WOOD, set: "Team sheets" }).problem, /already have a sheet called "Wood" in "Team sheets"/);
+  assert.match(S.putSheet(list, { ...WOOD, set: "Alu" }).problem, /already have a sheet called "Alu", and/);
+  assert.match(S.putSheet(list, { ...WOOD, name: "Team sheets" }).problem, /already have a set/);
+  assert.match(S.putSheet(list, { ...WOOD, name: "Team sheets", set: "" }, inTeam(WOOD)).problem, /already have a set/);
+  assert.match(S.putSheet(list, { ...WOOD, set: "x".repeat(61) }).problem, /at most 60/);
+  assert.match(S.putSheet([{ ...TEAM, sheets: 3 }], { ...WOOD, set: "Team sheets" }).problem, /can't be used/);
+  assert.deepEqual(list, before);
+});
+
+test("changing or removing one sheet leaves the rest of its set as it is, bad ones too", () => {
+  const bad = { name: "Bad", width: 1, note: "mine" };
+  const set = { ...TEAM, sheets: [bad, IN, WOOD] };
+  assert.deepEqual(S.putSheet([set], { ...WOOD, height: 700, set: set.name }, inTeam(WOOD)).items, [{ ...set, sheets: [bad, IN, { ...WOOD, height: 700 }] }]);
+  assert.deepEqual(S.removeSheet([set, PC], inTeam(PC)), [{ ...set, sheets: [bad, WOOD] }, PC]);
+  assert.deepEqual(S.removeSheet([set, PC], S.keyOf(PC)), [set]);
+  assert.deepEqual(S.removeSheet([{ ...TEAM, sheets: [IN] }], inTeam(PC)), []);
+  assert.deepEqual(S.removeSheet([set], S.keyOf({ name: "Gone" })), [set]);
 });
