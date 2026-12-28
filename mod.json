@@ -1,7 +1,7 @@
 {
   "id": "nest",
   "name": "Nest",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "apiVersion": 1,
   "description": "Lay out plates on as few sheets as possible, right in your Part Studio.",
   "league": [
@@ -25,6 +25,7 @@
   "settings": [
     {
       "id": "sheet",
+      "group": "Sheets",
       "type": "pick",
       "label": "Default sheet size",
       "default": "1000x600",
@@ -70,6 +71,7 @@
     },
     {
       "id": "sheets",
+      "group": "Sheets",
       "type": "saved",
       "label": "Saved sheets",
       "note": "Sheets with their own size and no-go zones, which keep parts off clamps, screws and fixtures. To make or change one, open Nest and press ▭ at the top. Upload a file also takes a job from nest-bench: its sheet is saved, not its parts.",
@@ -83,6 +85,7 @@
     },
     {
       "id": "margin",
+      "group": "Packing",
       "type": "number",
       "label": "Margin",
       "unit": "mm",
@@ -93,6 +96,7 @@
     },
     {
       "id": "partsInHoles",
+      "group": "Packing",
       "type": "switch",
       "label": "Parts in holes",
       "default": true,
@@ -100,6 +104,7 @@
     },
     {
       "id": "commonLine",
+      "group": "Packing",
       "type": "switch",
       "label": "Common-line cutting",
       "default": false,
@@ -107,6 +112,7 @@
     },
     {
       "id": "kerf",
+      "group": "Packing",
       "type": "number",
       "label": "Kerf",
       "unit": "mm",
@@ -117,6 +123,7 @@
     },
     {
       "id": "line",
+      "group": "When Nest offers itself",
       "type": "switch",
       "label": "Offer to nest when you click flat parts",
       "default": true,
@@ -124,6 +131,7 @@
     },
     {
       "id": "featureLimit",
+      "group": "When Nest offers itself",
       "type": "pick",
       "label": "Offer only in small Part Studios",
       "default": "under10",
@@ -149,6 +157,7 @@
     },
     {
       "id": "noOriginCube",
+      "group": "When Nest offers itself",
       "type": "switch",
       "label": "No offer if there is an Origin Cube",
       "default": true,
@@ -156,6 +165,7 @@
     },
     {
       "id": "linkedRef",
+      "group": "Advanced",
       "type": "text",
       "label": "Sheet layout FeatureScript",
       "default": "",
@@ -164,6 +174,7 @@
     },
     {
       "id": "ownSheet",
+      "group": "Advanced",
       "type": "list",
       "label": "Extra sheet size (old setting)",
       "max": 1,
