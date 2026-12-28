@@ -13632,7 +13632,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     rectangle: { kind: "rectangle", x: 0, y: 0, width: 50, height: 50 },
     circle: { kind: "circle", x: 25, y: 25, diameter: 20 }
   };
-  function createEditor({ api, kerf, read, write, saved }) {
+  function createEditor({ api, kerf, usual, read, write, saved }) {
     let panel = null;
     let sheets = [];
     let keys2 = [];
@@ -13661,21 +13661,21 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     }
     const mm2 = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
     const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
+    let shownUsual = usual();
     function fields() {
+      shownUsual = usual();
       const out = [
         pick("which", "Sheet", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
         { id: "name", type: "text", label: "Name", value: draft.name },
-        { id: "set", type: "text", label: "Set (its sheets are one file)", value: draft.set },
+        { id: "set", type: "text", label: "Set (optional)", value: draft.set },
         mm2("width", "Width", draft.width, SIDE),
         mm2("height", "Height", draft.height, SIDE),
-        // (switches, as an empty number and one out of its range look the same to a mod)
-        { id: "ownMargin", type: "switch", label: "Its own margin", value: draft.margin !== void 0 },
-        ...draft.margin === void 0 ? [] : [mm2("margin", "Margin", draft.margin, MARGIN)],
-        { id: "ownSpacing", type: "switch", label: "Its own part gap (10 mm or 3/8 in if off)", value: draft.spacing !== void 0 },
-        ...draft.spacing === void 0 ? [] : [mm2("spacing", "Part gap", draft.spacing, SPACING)],
+        // (what a new layout gets: the sheet's own only once the person changes it)
+        mm2("margin", "Margin", draft.margin ?? shownUsual.margin, MARGIN),
+        mm2("spacing", "Part gap", draft.spacing ?? shownUsual.spacing, SPACING),
         pick("holes", "Parts in holes", draft.partsInHoles === void 0 ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
         pick("common", "Common-line cutting", draft.commonLine === void 0 ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
-        ...draft.commonLine ? [mm2("kerf", "Kerf (the cut's width)", draft.kerf ?? kerf(), KERF)] : []
+        ...draft.commonLine ? [mm2("kerf", "Kerf", draft.kerf ?? kerf(), KERF)] : []
       ];
       const z = draft.zones[zone];
       if (!z) return out;
@@ -13686,8 +13686,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       );
       if (z.kind === "strip") out.push(pick("side", "Side", z.side, SIDES), mm2("depth", "Depth", z.depth, ZONE));
       else {
-        const at = z.kind === "circle" ? "its middle" : "its lower left corner";
-        out.push(mm2("x", `X of ${at}`, z.x, place2), mm2("y", `Y of ${at}`, z.y, place2));
+        out.push(mm2("x", "x", z.x, place2), mm2("y", "y", z.y, place2));
         if (z.kind === "circle") out.push(mm2("diameter", "Diameter", z.diameter, ZONE));
         else out.push(mm2("zoneWidth", "Zone width", z.width, ZONE), mm2("zoneHeight", "Zone height", z.height, ZONE));
         out.push({ id: "repeat", type: "switch", label: "Repeat in a row", value: !!z.repeat });
@@ -13701,7 +13700,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       return out;
     }
     const body = () => [
-      "Places are measured from the sheet's lower left corner.",
+      "Measured from the sheet's lower left corner.",
       said,
       ...broken.map((b) => `"${b.name}" can't be used: ${b.problem}`)
     ].filter(Boolean).join("\n");
@@ -13781,13 +13780,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       put(draft, "width", v.width);
       put(draft, "height", v.height);
       let other = false;
-      for (const [key, on] of [["margin", v.ownMargin], ["spacing", v.ownSpacing]]) {
-        if (typeof on === "boolean" && on !== (draft[key] !== void 0)) {
-          if (on) draft[key] = 10;
-          else delete draft[key];
-          other = true;
-        } else if (draft[key] !== void 0) put(draft, key, v[key]);
-      }
+      for (const key of ["margin", "spacing"])
+        if (typeof v[key] === "number" && (draft[key] !== void 0 || Math.abs(v[key] - shownUsual[key]) > 1e-3)) draft[key] = v[key];
       const choice = (key, c) => {
         if (c === "setting") delete draft[key];
         else if (Object.hasOwn(CHOICE, c ?? "")) draft[key] = c === "yes";
@@ -28590,6 +28584,7 @@ ENDTAB"];
   var editor = createEditor({
     api: frcshaper,
     kerf: () => ownSettings().kerf,
+    usual: () => ({ margin: Number(settings.margin ?? 10), spacing: spacingOf(defaultSpacing(units)).mm }),
     read: storedSheets,
     write: (items) => frcshaper.storage.set("sheets", items),
     saved: async () => {
@@ -28733,7 +28728,7 @@ ENDTAB"];
       { id: "margin", type: "number", unit: "mm", label: "Margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
       { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? mine.partsInHoles },
       { id: "commonLine", type: "switch", label: "Common-line cutting", value: start?.commonLine ?? mine.commonLine },
-      { id: "kerf", type: "number", unit: "mm", label: "Kerf (the cut's width)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) }
+      { id: "kerf", type: "number", unit: "mm", label: "Kerf", ...KERF, value: number(start?.kerf, KERF, mine.kerf) }
     ];
     let going = false;
     const nest = async (v) => {

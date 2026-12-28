@@ -12,9 +12,9 @@ const ZONES = {
 };
 
 /**
- * `api`: frcshaper. `kerf()`: the setting's, for a sheet that starts to have its own. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved()`: a sheet was saved or removed.
+ * `api`: frcshaper. `kerf()`: the setting's, for a sheet that starts to have its own. `usual()`: the { margin, spacing } (mm) of a sheet without its own. `read()`: what storage has under "sheets"; `write(items)` puts it there. `saved()`: a sheet was saved or removed.
  */
-export function createEditor({ api, kerf, read, write, saved }) {
+export function createEditor({ api, kerf, usual, read, write, saved }) {
   let panel = null;
   let sheets = [];
   let keys = []; // the saved sheets' keys (sheets.js keyOf), in the Sheet field's order
@@ -47,21 +47,21 @@ export function createEditor({ api, kerf, read, write, saved }) {
   const mm = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
   const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
 
+  let shownUsual = usual();
   function fields() {
+    shownUsual = usual();
     const out = [
       pick("which", "Sheet", was === null ? NEW : `s${keys.indexOf(was)}`, { ...Object.fromEntries(Sheets.labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
       { id: "name", type: "text", label: "Name", value: draft.name },
-      { id: "set", type: "text", label: "Set (its sheets are one file)", value: draft.set },
+      { id: "set", type: "text", label: "Set (optional)", value: draft.set },
       mm("width", "Width", draft.width, Sheets.SIDE),
       mm("height", "Height", draft.height, Sheets.SIDE),
-      // (switches, as an empty number and one out of its range look the same to a mod)
-      { id: "ownMargin", type: "switch", label: "Its own margin", value: draft.margin !== undefined },
-      ...(draft.margin === undefined ? [] : [mm("margin", "Margin", draft.margin, Sheets.MARGIN)]),
-      { id: "ownSpacing", type: "switch", label: "Its own part gap (10 mm or 3/8 in if off)", value: draft.spacing !== undefined },
-      ...(draft.spacing === undefined ? [] : [mm("spacing", "Part gap", draft.spacing, Sheets.SPACING)]),
+      // (what a new layout gets: the sheet's own only once the person changes it)
+      mm("margin", "Margin", draft.margin ?? shownUsual.margin, Sheets.MARGIN),
+      mm("spacing", "Part gap", draft.spacing ?? shownUsual.spacing, Sheets.SPACING),
       pick("holes", "Parts in holes", draft.partsInHoles === undefined ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
       pick("common", "Common-line cutting", draft.commonLine === undefined ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
-      ...(draft.commonLine ? [mm("kerf", "Kerf (the cut's width)", draft.kerf ?? kerf(), Sheets.KERF)] : []),
+      ...(draft.commonLine ? [mm("kerf", "Kerf", draft.kerf ?? kerf(), Sheets.KERF)] : []),
     ];
     const z = draft.zones[zone];
     if (!z) return out;
@@ -72,8 +72,7 @@ export function createEditor({ api, kerf, read, write, saved }) {
     );
     if (z.kind === "strip") out.push(pick("side", "Side", z.side, Sheets.SIDES), mm("depth", "Depth", z.depth, Sheets.ZONE));
     else {
-      const at = z.kind === "circle" ? "its middle" : "its lower left corner";
-      out.push(mm("x", `X of ${at}`, z.x, place), mm("y", `Y of ${at}`, z.y, place));
+            out.push(mm("x", "x", z.x, place), mm("y", "y", z.y, place));
       if (z.kind === "circle") out.push(mm("diameter", "Diameter", z.diameter, Sheets.ZONE));
       else out.push(mm("zoneWidth", "Zone width", z.width, Sheets.ZONE), mm("zoneHeight", "Zone height", z.height, Sheets.ZONE));
       out.push({ id: "repeat", type: "switch", label: "Repeat in a row", value: !!z.repeat });
@@ -89,7 +88,7 @@ export function createEditor({ api, kerf, read, write, saved }) {
 
   const body = () =>
     [
-      "Places are measured from the sheet's lower left corner.",
+      "Measured from the sheet's lower left corner.",
       said,
       ...broken.map((b) => `"${b.name}" can't be used: ${b.problem}`),
     ]
@@ -176,13 +175,8 @@ export function createEditor({ api, kerf, read, write, saved }) {
     put(draft, "width", v.width);
     put(draft, "height", v.height);
     let other = false;
-    for (const [key, on] of [["margin", v.ownMargin], ["spacing", v.ownSpacing]]) {
-      if (typeof on === "boolean" && on !== (draft[key] !== undefined)) {
-        if (on) draft[key] = 10;
-        else delete draft[key];
-        other = true;
-      } else if (draft[key] !== undefined) put(draft, key, v[key]);
-    }
+    for (const key of ["margin", "spacing"])
+      if (typeof v[key] === "number" && (draft[key] !== undefined || Math.abs(v[key] - shownUsual[key]) > 1e-3)) draft[key] = v[key];
     const choice = (key, c) => {
       if (c === "setting") delete draft[key];
       else if (Object.hasOwn(CHOICE, c ?? "")) draft[key] = c === "yes";

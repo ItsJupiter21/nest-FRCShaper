@@ -27,7 +27,7 @@ async function editor() {
 
 test("making a sheet with zones: the panel's fields follow the zone, Save puts it in storage and in the pill", async () => {
   const world = await editor();
-  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "set", "width", "height", "ownMargin", "ownSpacing", "holes", "common"]);
+  assert.deepEqual(world.panel.raw.fields.map((f) => f.id), ["which", "name", "set", "width", "height", "margin", "spacing", "holes", "common"]);
   await world.type("panel", { name: "PC sheet" });
   await world.press("panel", "add", { name: "PC sheet" });
   assert.equal(field(world, "depth").value, 100);
@@ -313,20 +313,20 @@ test("a sheet's own edge margin, spacing and parts in holes go in; one without t
   assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["7 mm", "10 mm", true]]);
 });
 
-test("they are set in the panel, and taken off again", async () => {
+test("the panel shows the margin and part gap a new layout gets; they are the sheet's own once changed", async () => {
   const world = await editor();
-  await world.type("panel", { ownMargin: true });
-  assert.equal(field(world, "margin").value, 10);
-  await world.type("panel", { ownSpacing: true });
-  await world.press("panel", "save", { name: "A", margin: 0, spacing: 6, holes: "no" });
+  assert.deepEqual([field(world, "margin").value, field(world, "spacing").value], [10, 10]);
+  await world.press("panel", "save", { name: "A", margin: 10, spacing: 10 });
+  assert.deepEqual(Object.keys(world.storage.sheets[0]), ["format", "name", "width", "height", "zones"]);
+  await world.press("panel", "save", { margin: 0, spacing: 6, holes: "no" });
   const { margin, spacing, partsInHoles } = world.storage.sheets[0];
   assert.deepEqual([margin, spacing, partsInHoles], [0, 6, false]);
   await world.press("panel", "save", { spacing: "" });
   assert.match(world.panel.raw.body, /Not saved: Part gap is empty/);
-  await world.type("panel", { ownMargin: false });
-  await world.type("panel", { ownSpacing: false });
-  await world.press("panel", "save", { holes: "setting" });
-  assert.deepEqual(Object.keys(world.storage.sheets[0]), ["format", "name", "width", "height", "zones"]);
+  // back at the usual ones, they stay its own
+  await world.press("panel", "save", { margin: 10, spacing: 10, holes: "setting" });
+  const again = world.storage.sheets[0];
+  assert.deepEqual([again.margin, again.spacing, "partsInHoles" in again], [10, 10, false]);
 });
 
 test("Custom…: the card goes when the person goes to another tab", async () => {

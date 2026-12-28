@@ -94,6 +94,7 @@ const sheetsNow = () => L.sheetsOnOffer(settings.ownSheet);
 const editor = createEditor({
   api: frcshaper,
   kerf: () => ownSettings().kerf,
+  usual: () => ({ margin: Number(settings.margin ?? 10), spacing: L.spacingOf(L.defaultSpacing(units)).mm }),
   read: storedSheets,
   write: (items) => frcshaper.storage.set("sheets", items),
   saved: async () => {
@@ -265,7 +266,7 @@ async function askCustom(what, title, start = null) {
     { id: "margin", type: "number", unit: "mm", label: "Margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
     { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? mine.partsInHoles },
     { id: "commonLine", type: "switch", label: "Common-line cutting", value: start?.commonLine ?? mine.commonLine },
-    { id: "kerf", type: "number", unit: "mm", label: "Kerf (the cut's width)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) },
+    { id: "kerf", type: "number", unit: "mm", label: "Kerf", ...KERF, value: number(start?.kerf, KERF, mine.kerf) },
   ];
   let going = false;
   const nest = async (v) => {
