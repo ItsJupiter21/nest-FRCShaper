@@ -6,7 +6,7 @@
 //       { kind: "rectangle", x, y, width, height, repeat? },     x, y: its lower left corner
 //       { kind: "circle", x, y, diameter, repeat? } ] }           x, y: its middle
 //   repeat: { count, stepX, stepY }: that many in a row
-//   and, each only if the sheet has its own (else Nest's setting, or the Spacing pill, counts):
+//   and, each only if the sheet has its own (else Nest's setting counts; for the spacing, the Part gap pill's default):
 //     margin, spacing (mm), partsInHoles (true or false), commonLine (true or false; true may have its kerf, mm)
 //
 // or a set, several sheets in one file: { format: "nest-sheet 1", name, sheets: [ { name, width, height, zones }, … ] }
@@ -18,7 +18,7 @@ export const SHEET_FORMAT = "nest-sheet 1";
 export const MAX_SHEETS = 20;
 /** The most zones on one: FRCShaper shows a field's first 50 choices. */
 export const MAX_ZONES = 50;
-/** mm: a sheet's sides, as the "Your own sheet" setting has them. */
+/** mm: a sheet's sides, as the ownSheet setting has them. */
 export const SIDE = { min: 50, max: 10_000 };
 /** mm: how big a zone may be, and how far from the corner. */
 export const ZONE = { min: 0.1, max: 10_000 };
@@ -83,7 +83,7 @@ export function readSheet(v) {
   const s = stripsOf(zones);
   if (s.left + s.right >= v.width || s.top + s.bottom >= v.height) return { problem: "Its side strips cover the whole sheet." };
   const own = {};
-  for (const [key, range, what] of [["margin", MARGIN, "edge margin"], ["spacing", SPACING, "spacing"]]) {
+  for (const [key, range, what] of [["margin", MARGIN, "margin"], ["spacing", SPACING, "part gap"]]) {
     if (v[key] === undefined) continue;
     if (!inside(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
     own[key] = v[key];

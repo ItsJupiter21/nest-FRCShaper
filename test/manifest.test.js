@@ -24,6 +24,8 @@ test("settings", () => {
   for (const s of m.settings) {
     assert.match(s.id, /^[A-Za-z][A-Za-z0-9_-]*$/);
     assert.ok(s.label.length <= 80, `label of ${s.id} is ${s.label.length} characters (at most 80)`);
+    // (FRCShaper drops a longer one without a word)
+    assert.ok(!s.note || s.note.length <= 300, `note of ${s.id} is ${s.note?.length} characters (at most 300)`);
     assert.ok(["switch", "text", "number", "pick", "secret", "list", "saved"].includes(s.type));
     if (s.type === "pick") assert.ok(s.options.some((o) => o.id === s.default), `${s.id}'s default is an option`);
     if (s.type === "text") assert.ok((s.max ?? 200) <= 2000);
@@ -42,7 +44,7 @@ test("keys: at most 10, each with a modifier", () => {
 });
 
 test("what is Nest's: its id, name and version; the setting ids, which people's saved choices are kept by", () => {
-  assert.deepEqual([m.id, m.name, m.version], ["nest", "Nest", "0.2.7"]);
+  assert.deepEqual([m.id, m.name, m.version], ["nest", "Nest", "0.2.8"]);
   const ids = ["line", "sheet", "ownSheet", "sheets", "margin", "partsInHoles", "commonLine", "kerf", "featureLimit", "noOriginCube", "linkedRef"];
   assert.deepEqual(m.settings.map((s) => s.id).sort(), ids.sort());
 });

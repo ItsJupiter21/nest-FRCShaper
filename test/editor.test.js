@@ -222,7 +222,7 @@ test("Custom… in inches: 3/8 in, exactly", async () => {
 test("Custom…: a number left empty is said, and nothing goes in", async () => {
   const world = await custom();
   await world.press(card(world).raw.title, "nest", { spacing: "", margin: "" });
-  assert.match(card(world).raw.body, /Spacing and Edge margin are empty or out of range/);
+  assert.match(card(world).raw.body, /Part gap and Margin are empty or out of range/);
   assert.equal(inserted(world).length, 0);
 });
 
@@ -322,7 +322,7 @@ test("they are set in the panel, and taken off again", async () => {
   const { margin, spacing, partsInHoles } = world.storage.sheets[0];
   assert.deepEqual([margin, spacing, partsInHoles], [0, 6, false]);
   await world.press("panel", "save", { spacing: "" });
-  assert.match(world.panel.raw.body, /Not saved: Spacing is empty/);
+  assert.match(world.panel.raw.body, /Not saved: Part gap is empty/);
   await world.type("panel", { ownMargin: false });
   await world.type("panel", { ownSpacing: false });
   await world.press("panel", "save", { holes: "setting" });

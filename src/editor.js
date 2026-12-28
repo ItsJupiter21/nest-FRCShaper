@@ -1,4 +1,4 @@
-// The "Your sheets" panel: makes and changes the person's own sheets and their no-go zones (sheets.js), kept in the mod's storage
+// The "Saved sheets" panel: makes and changes the person's own sheets and their no-go zones (sheets.js), kept in the mod's storage
 // under "sheets", where FRCShaper's own settings page lists, downloads, uploads and removes them (mod.json's `saved` setting).
 import * as Sheets from "./sheets.js";
 
@@ -55,13 +55,13 @@ export function createEditor({ api, kerf, read, write, saved }) {
       mm("width", "Width", draft.width, Sheets.SIDE),
       mm("height", "Height", draft.height, Sheets.SIDE),
       // (switches, as an empty number and one out of its range look the same to a mod)
-      { id: "ownMargin", type: "switch", label: "Its own edge margin", value: draft.margin !== undefined },
-      ...(draft.margin === undefined ? [] : [mm("margin", "Edge margin", draft.margin, Sheets.MARGIN)]),
-      { id: "ownSpacing", type: "switch", label: "Its own spacing", value: draft.spacing !== undefined },
-      ...(draft.spacing === undefined ? [] : [mm("spacing", "Spacing", draft.spacing, Sheets.SPACING)]),
+      { id: "ownMargin", type: "switch", label: "Its own margin", value: draft.margin !== undefined },
+      ...(draft.margin === undefined ? [] : [mm("margin", "Margin", draft.margin, Sheets.MARGIN)]),
+      { id: "ownSpacing", type: "switch", label: "Its own part gap (10 mm or 3/8 in if off)", value: draft.spacing !== undefined },
+      ...(draft.spacing === undefined ? [] : [mm("spacing", "Part gap", draft.spacing, Sheets.SPACING)]),
       pick("holes", "Parts in holes", draft.partsInHoles === undefined ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
       pick("common", "Common-line cutting", draft.commonLine === undefined ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
-      ...(draft.commonLine ? [mm("kerf", "Kerf (how wide the cut is)", draft.kerf ?? kerf(), Sheets.KERF)] : []),
+      ...(draft.commonLine ? [mm("kerf", "Kerf (the cut's width)", draft.kerf ?? kerf(), Sheets.KERF)] : []),
     ];
     const z = draft.zones[zone];
     if (!z) return out;
@@ -159,9 +159,9 @@ export function createEditor({ api, kerf, read, write, saved }) {
     },
     { id: "open", label: "Upload a sheet or job…", disabled: saving, onClick: (v) => upload(v) },
   ];
-  const titleButtons = [{ id: "files", label: "⚙", title: "Download or remove them in Nest's settings", onClick: () => api.settings.open() }];
+  const titleButtons = [{ id: "files", label: "⚙", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }];
 
-  const spec = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => (panel = null) });
+  const spec = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => (panel = null) });
   /** All of it: other fields, or other values in them. */
   const draw = () => panel?.update(spec());
   /** All but the fields: the person may be typing in one. */

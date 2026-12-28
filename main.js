@@ -13042,7 +13042,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units2) })),
       default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id
     });
-    pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
+    pills.push({ id: "spacing", label: "Part gap", options: spacingOptions(units2), default: defaultSpacing(units2), max: MAX_CUSTOM_SPACING });
     return pills;
   }
   function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, noGoZones, partsInHoles, commonLine, kerf }) {
@@ -13384,7 +13384,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     const s = stripsOf(zones);
     if (s.left + s.right >= v.width || s.top + s.bottom >= v.height) return { problem: "Its side strips cover the whole sheet." };
     const own2 = {};
-    for (const [key, range, what] of [["margin", MARGIN, "edge margin"], ["spacing", SPACING, "spacing"]]) {
+    for (const [key, range, what] of [["margin", MARGIN, "margin"], ["spacing", SPACING, "part gap"]]) {
       if (v[key] === void 0) continue;
       if (!inside(v[key], range)) return { problem: `Its ${what} has to be ${range.min} to ${range.max} mm.` };
       own2[key] = v[key];
@@ -13668,13 +13668,13 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         mm2("width", "Width", draft.width, SIDE),
         mm2("height", "Height", draft.height, SIDE),
         // (switches, as an empty number and one out of its range look the same to a mod)
-        { id: "ownMargin", type: "switch", label: "Its own edge margin", value: draft.margin !== void 0 },
-        ...draft.margin === void 0 ? [] : [mm2("margin", "Edge margin", draft.margin, MARGIN)],
-        { id: "ownSpacing", type: "switch", label: "Its own spacing", value: draft.spacing !== void 0 },
-        ...draft.spacing === void 0 ? [] : [mm2("spacing", "Spacing", draft.spacing, SPACING)],
+        { id: "ownMargin", type: "switch", label: "Its own margin", value: draft.margin !== void 0 },
+        ...draft.margin === void 0 ? [] : [mm2("margin", "Margin", draft.margin, MARGIN)],
+        { id: "ownSpacing", type: "switch", label: "Its own part gap (10 mm or 3/8 in if off)", value: draft.spacing !== void 0 },
+        ...draft.spacing === void 0 ? [] : [mm2("spacing", "Part gap", draft.spacing, SPACING)],
         pick("holes", "Parts in holes", draft.partsInHoles === void 0 ? "setting" : draft.partsInHoles ? "yes" : "no", CHOICE),
         pick("common", "Common-line cutting", draft.commonLine === void 0 ? "setting" : draft.commonLine ? "yes" : "no", CHOICE),
-        ...draft.commonLine ? [mm2("kerf", "Kerf (how wide the cut is)", draft.kerf ?? kerf(), KERF)] : []
+        ...draft.commonLine ? [mm2("kerf", "Kerf (the cut's width)", draft.kerf ?? kerf(), KERF)] : []
       ];
       const z = draft.zones[zone];
       if (!z) return out;
@@ -13768,8 +13768,8 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       },
       { id: "open", label: "Upload a sheet or job\u2026", disabled: saving, onClick: (v) => upload(v) }
     ];
-    const titleButtons = [{ id: "files", label: "\u2699", title: "Download or remove them in Nest's settings", onClick: () => api.settings.open() }];
-    const spec2 = () => ({ title: "Your sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = null });
+    const titleButtons = [{ id: "files", label: "\u2699", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }];
+    const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = null });
     const draw = () => panel?.update(spec2());
     const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
     function take(v) {
@@ -28701,7 +28701,7 @@ ENDTAB"];
     if (values.sheet === CUSTOM) return askCustom(what, result2.label);
     const sheet = [...savedSheets, ...sheetsNow()].find((s) => s.id === values.sheet);
     if (!sheet) {
-      await frcshaper.ui.note("That sheet isn't among your sheets any more. Pick another one.");
+      await frcshaper.ui.note("That sheet isn't among your saved sheets any more. Pick another one.");
       return;
     }
     const spacing = spacingOf(values.spacing) ?? spacingOf(defaultSpacing(units));
@@ -28728,11 +28728,11 @@ ENDTAB"];
         options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })),
         value: known(last.sheet) ? last.sheet : known(settings.sheet) ? settings.sheet : sheets[0].id
       },
-      { id: "spacing", type: "number", unit: "mm", label: "Spacing", ...SPACING, value: number(last.spacing, SPACING, spacingOf(defaultSpacing(units)).mm) },
-      { id: "margin", type: "number", unit: "mm", label: "Edge margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
+      { id: "spacing", type: "number", unit: "mm", label: "Part gap", ...SPACING, value: number(last.spacing, SPACING, spacingOf(defaultSpacing(units)).mm) },
+      { id: "margin", type: "number", unit: "mm", label: "Margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
       { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? mine.partsInHoles },
       { id: "commonLine", type: "switch", label: "Common-line cutting", value: start?.commonLine ?? mine.commonLine },
-      { id: "kerf", type: "number", unit: "mm", label: "Kerf (common-line cutting)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) }
+      { id: "kerf", type: "number", unit: "mm", label: "Kerf (the cut's width)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) }
     ];
     let going = false;
     const nest = async (v) => {
@@ -29079,7 +29079,7 @@ t than this Nest has. Change it in the settings instead."
     return {
       title: "Nest",
       titleButtons: [
-        { id: "sheets", label: "\u25AD", title: "Your sheets and their no-go zones", onClick: () => editor.open() },
+        { id: "sheets", label: "\u25AD", title: "Saved sheets and their no-go zones", onClick: () => editor.open() },
         { id: "read", label: "\u21BB", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) }
       ],
       rows,

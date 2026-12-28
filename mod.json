@@ -1,7 +1,7 @@
 {
   "id": "nest",
   "name": "Nest",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "apiVersion": 1,
   "description": "Lay out plates on as few sheets as possible, right in your Part Studio.",
   "league": [
@@ -26,7 +26,7 @@
     {
       "id": "sheet",
       "type": "pick",
-      "label": "Sheet",
+      "label": "Default sheet size",
       "default": "1000x600",
       "options": [
         {
@@ -63,16 +63,16 @@
         },
         {
           "id": "own",
-          "label": "Your own sheet (below)"
+          "label": "Extra sheet size (old setting, below)"
         }
       ],
-      "note": "The sheet Nest's line starts on, or its Custom… card once you have saved sheets."
+      "note": "The size that is already chosen when Nest offers to lay out your parts. If you have saved sheets, the first one of those is chosen instead."
     },
     {
       "id": "sheets",
       "type": "saved",
-      "label": "Your sheets",
-      "note": "Each with its own size and no-go zones and, if you like, its own edge margin, spacing, parts in holes, common-line cutting and kerf. Make or change one, or take it from a nest-bench job, with ▭ at the top of the Nest window.",
+      "label": "Saved sheets",
+      "note": "Sheets with their own size and no-go zones, which keep parts off clamps, screws and fixtures. To make or change one, open Nest and press ▭ at the top. Upload a file also takes a job from nest-bench: its sheet is saved, not its parts.",
       "file": "nestsheet.json",
       "format": "nest-sheet 1",
       "accept": [
@@ -84,26 +84,26 @@
     {
       "id": "margin",
       "type": "number",
-      "label": "Edge margin",
+      "label": "Margin",
       "unit": "mm",
       "min": 0,
       "max": 200,
       "default": 10,
-      "note": "For sheets without their own: kept clear along the sheet's edges. Apart from the spacing between parts. Counts for new Sheet layouts."
+      "note": "Nest keeps this much space free along the edges of the sheet. A saved sheet can have its own value for this and for the next three settings."
     },
     {
       "id": "partsInHoles",
       "type": "switch",
       "label": "Parts in holes",
       "default": true,
-      "note": "For sheets without their own: small parts go in big parts' holes. Counts for new Sheet layouts."
+      "note": "Small parts can go inside the holes of bigger parts, which saves material. Turn it off if the piece inside a hole can move while you cut."
     },
     {
       "id": "commonLine",
       "type": "switch",
       "label": "Common-line cutting",
       "default": false,
-      "note": "For sheets without their own: straight edges of two parts are lined up so one cut serves both. Counts for new Sheet layouts."
+      "note": "Straight edges of two parts are lined up, so one cut does both. Set the kerf below before you turn this on."
     },
     {
       "id": "kerf",
@@ -113,59 +113,59 @@
       "min": 0,
       "max": 20,
       "default": 0.2,
-      "note": "For sheets without their own: how wide a shared cut is, a router's tool diameter or a laser's kerf. Set it right: parts that share a cut sit this far apart."
+      "note": "The cut's width, so your router bit's diameter or the width of your laser's cut. It is only used for common-line cutting, and a wrong value there makes parts the wrong size."
     },
     {
       "id": "line",
       "type": "switch",
-      "label": "Nest on sheets",
+      "label": "Offer to nest when you click flat parts",
       "default": true,
-      "note": "The line a click on flat parts offers, in Part Studios where parts are laid out."
+      "note": "Nest then shows a line that adds a Sheet layout feature for those parts. If you turn this off, add that feature yourself and then open Nest with its key."
     },
     {
       "id": "featureLimit",
       "type": "pick",
-      "label": "Feature limit",
+      "label": "Offer only in small Part Studios",
       "default": "under10",
       "options": [
         {
           "id": "under5",
-          "label": "Under 5"
+          "label": "Under 5 features"
         },
         {
           "id": "under10",
-          "label": "Under 10"
+          "label": "Under 10 features"
         },
         {
           "id": "under20",
-          "label": "Under 20"
+          "label": "Under 20 features"
         },
         {
           "id": "any",
-          "label": "Any"
+          "label": "Any number of features"
         }
       ],
-      "note": "The line comes up only in a Part Studio with fewer features than this. The origin and the planes don't count."
+      "note": "Nest offers only if the Part Studio has fewer features than this, so it stays away while you design. The origin and the default planes don't count."
     },
     {
       "id": "noOriginCube",
       "type": "switch",
-      "label": "Not with an Origin Cube",
+      "label": "No offer if there is an Origin Cube",
       "default": true,
-      "note": "Hide it in Part Studios that have an Origin Cube: those are usually for designing, not laying out."
+      "note": "A Part Studio with an Origin Cube is usually for designing parts, not for laying them out. Turn this off if you also nest in those."
     },
     {
       "id": "linkedRef",
       "type": "text",
-      "label": "Your own Sheet layout",
+      "label": "Sheet layout FeatureScript",
       "default": "",
       "max": 300,
-      "note": "A linked FeatureScript used in place of Nest's: its reference, or its name on your toolbar."
+      "note": "Leave this empty to use Nest's own. To use your own copy, enter its name on your toolbar or its full reference."
     },
     {
       "id": "ownSheet",
       "type": "list",
-      "label": "Your own sheet (the old way)",
+      "label": "Extra sheet size (old setting)",
       "max": 1,
       "fields": [
         {
@@ -186,7 +186,7 @@
         }
       ],
       "default": [],
-      "note": "Only a width × height, offered beside the usual sheets. Your sheets can do more."
+      "note": "Adds one size to the standard ones. Saved sheets do this better, so leave it empty unless you already use it."
     }
   ],
   "keys": [

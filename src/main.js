@@ -230,7 +230,7 @@ async function runLine(selection, values) {
   if (values.sheet === L.CUSTOM) return askCustom(what, result.label);
   const sheet = [...savedSheets, ...sheetsNow()].find((s) => s.id === values.sheet);
   if (!sheet) {
-    await frcshaper.ui.note("That sheet isn't among your sheets any more. Pick another one.");
+    await frcshaper.ui.note("That sheet isn't among your saved sheets any more. Pick another one.");
     return;
   }
   const spacing = L.spacingOf(values.spacing) ?? L.spacingOf(L.defaultSpacing(units));
@@ -245,7 +245,7 @@ function closeCustom() {
 }
 
 /**
- * Custom… in the Sheet pill: a card with the usual sheets, the spacing, the edge margin, parts in holes and common-line cutting. The sheet
+ * Custom… in the Sheet pill: a card with the usual sheets, the part gap, the margin, parts in holes and common-line cutting. The sheet
  * and the spacing start as they were last used here, the others as in the settings; `start`: what the person had, when it is shown again.
  */
 async function askCustom(what, title, start = null) {
@@ -261,11 +261,11 @@ async function askCustom(what, title, start = null) {
       options: sheets.map((s) => ({ id: s.id, label: L.sheetLabel(s, units) })),
       value: known(last.sheet) ? last.sheet : known(settings.sheet) ? settings.sheet : sheets[0].id,
     },
-    { id: "spacing", type: "number", unit: "mm", label: "Spacing", ...SPACING, value: number(last.spacing, SPACING, L.spacingOf(L.defaultSpacing(units)).mm) },
-    { id: "margin", type: "number", unit: "mm", label: "Edge margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
+    { id: "spacing", type: "number", unit: "mm", label: "Part gap", ...SPACING, value: number(last.spacing, SPACING, L.spacingOf(L.defaultSpacing(units)).mm) },
+    { id: "margin", type: "number", unit: "mm", label: "Margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
     { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? mine.partsInHoles },
     { id: "commonLine", type: "switch", label: "Common-line cutting", value: start?.commonLine ?? mine.commonLine },
-    { id: "kerf", type: "number", unit: "mm", label: "Kerf (common-line cutting)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) },
+    { id: "kerf", type: "number", unit: "mm", label: "Kerf (the cut's width)", ...KERF, value: number(start?.kerf, KERF, mine.kerf) },
   ];
   let going = false;
   const nest = async (v) => {
@@ -639,7 +639,7 @@ function spec(refused) {
   return {
     title: "Nest",
     titleButtons: [
-      { id: "sheets", label: "▭", title: "Your sheets and their no-go zones", onClick: () => editor.open() },
+      { id: "sheets", label: "▭", title: "Saved sheets and their no-go zones", onClick: () => editor.open() },
       { id: "read", label: "↻", title: "Read the Part Studio again", onClick: () => openWindow({ within: nestWindow.opening }) },
     ],
     rows,

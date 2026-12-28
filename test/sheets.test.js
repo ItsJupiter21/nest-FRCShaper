@@ -228,8 +228,8 @@ test("a sheet's own edge margin, spacing and parts in holes: each may be left ou
   assert.deepEqual(S.readSheet({ ...PC, ...own }).sheet, { ...PC, ...own });
   assert.deepEqual(S.readSheet({ ...PC, spacing: 5 }).sheet, { ...PC, spacing: 5 });
   for (const [bad, why] of [
-    [{ margin: -1 }, /edge margin/], [{ margin: "5" }, /edge margin/], [{ margin: 201 }, /edge margin/], [{ margin: null }, /edge margin/],
-    [{ spacing: 0 }, /spacing/], [{ spacing: 101 }, /spacing/], [{ partsInHoles: "no" }, /parts in holes/], [{ partsInHoles: null }, /parts in holes/],
+    [{ margin: -1 }, /Its margin has/], [{ margin: "5" }, /Its margin has/], [{ margin: 201 }, /Its margin has/], [{ margin: null }, /Its margin has/],
+    [{ spacing: 0 }, /Its part gap has/], [{ spacing: 101 }, /Its part gap has/], [{ partsInHoles: "no" }, /parts in holes/], [{ partsInHoles: null }, /parts in holes/],
   ]) assert.match(S.readSheet({ ...PC, ...bad }).problem, why);
   const [set] = S.putSheet([], { ...PC, ...own, set: "Team" }).items;
   assert.deepEqual(set.sheets, [{ ...IN, ...own }]);
@@ -244,7 +244,7 @@ test("the pills with saved sheets: only those, with what they give, then Custom�
   assert.deepEqual(pill.options.map((o) => o.label), ["TR PC · 1000 × 600, 3 no-go zones", "TR wood · 1200 × 800", "One · 1000 × 600, 1 no-go zone", "Custom…"]);
   assert.equal(pill.default, "saved:TR PC");
   assert.deepEqual(pills({ picks: 2, saved }).map((p) => p.id), ["parts", "sheet"]);
-  assert.deepEqual(pills({ saved: [] }).map((p) => [p.id, p.label, p.default]), [["sheet", "Sheet", "4x8ft"], ["spacing", "Spacing", "mm:10"]]);
+  assert.deepEqual(pills({ saved: [] }).map((p) => [p.id, p.label, p.default]), [["sheet", "Sheet", "4x8ft"], ["spacing", "Part gap", "mm:10"]]);
 });
 
 test("a sheet's own common-line cutting, with or without its kerf; a kerf without it is left out", () => {

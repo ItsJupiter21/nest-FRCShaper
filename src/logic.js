@@ -167,7 +167,7 @@ export function savedLabel(sheet, units) {
 
 /**
  * The pills for the picked parts (Parts only with 2+ picked). With `saved` sheets the Sheet pill has only those, then Custom…, and
- * there is no Spacing pill: a sheet has its own, and Custom… asks. Without: `sheets` and the spacing.
+ * there is no Part gap pill: a sheet has its own, and Custom… asks. Without: `sheets` and the spacing.
  */
 export function linePills({ picks, thickness, units, sheets, sheetDefault, saved = [] }) {
   const pills = [];
@@ -191,7 +191,7 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault, saved
     options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })),
     default: sheets.some((s) => s.id === sheetDefault) ? sheetDefault : sheets[0].id,
   });
-  pills.push({ id: "spacing", label: "Spacing", options: spacingOptions(units), default: defaultSpacing(units), max: MAX_CUSTOM_SPACING });
+  pills.push({ id: "spacing", label: "Part gap", options: spacingOptions(units), default: defaultSpacing(units), max: MAX_CUSTOM_SPACING });
   return pills;
 }
 
