@@ -30,7 +30,7 @@ export function createEditor({ api, start, read, write, saved }) {
   const kept = new Map(); // unsaved changes to the sheets not shown: the saved sheet's key (null: the new one) → { draft, base, zone }
   let zone = -1;
   let said = "";
-  let use = null; // what to do with the sheet once it is saved (New settings… in the line): nest on it
+  let use = null; // what to do with the sheet once it is saved (New… in the line): nest on it
   let saving = false;
   let removing = false; // Remove this sheet was pressed once
 
@@ -57,7 +57,7 @@ export function createEditor({ api, start, read, write, saved }) {
     const out = [
       pick("which", "Sheet", was === null ? NEW : `s${keys.indexOf(was)}`, { ...Object.fromEntries(Sheets.labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
       { id: "name", type: "text", label: "Name", value: draft.name },
-      { id: "set", type: "text", label: "Set (optional)", value: draft.set },
+      { id: "set", type: "text", label: "Shared file (optional)", value: draft.set },
       mm("width", "Width", draft.width, Sheets.SIDE),
       mm("height", "Height", draft.height, Sheets.SIDE),
       mm("margin", "Margin", draft.margin, Sheets.MARGIN),
@@ -276,7 +276,7 @@ export function createEditor({ api, start, read, write, saved }) {
         draft = fresh(put.sheet);
         base = structuredClone(draft);
         await load();
-        said = `Saved. "${draft.name}" is in the Sheet choices now.`;
+        said = `Saved. "${draft.name}" is in the choices now.`;
         await saved();
         sheet = put.sheet;
       }

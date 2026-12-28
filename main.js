@@ -12956,7 +12956,6 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     return units2 === "in" ? `${trim(mm2 / IN, places)} in` : `${trim(mm2, places)} mm`;
   }
   var count = (n) => Math.round(n).toLocaleString("en-US");
-  var sheetLabel = ({ w, h }, units2) => units2 === "in" ? `${trim(w / IN, 1)} \xD7 ${trim(h / IN, 1)} in` : `${trim(w, 1)} \xD7 ${trim(h, 1)}`;
   function layoutRefs({ released, linked, byName, zones }) {
     if (linked) return [{ ref: linked, zones: zones ? "rows" : false }];
     const own2 = released.filter((r) => r.zones || !zones);
@@ -12970,14 +12969,9 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     }
   }
   var lengthExpr = (mm2) => `${trim(mm2, 6)} mm`;
-  var NEW_SETTINGS = "new";
-  function savedLabel(sheet, units2) {
-    const size = sheetLabel({ w: sheet.w, h: sheet.h }, units2);
-    const n = sheet.zones?.length ?? 0;
-    const all2 = [`${sheet.label} \xB7 ${size}${n ? `, ${n} no-go zone${n > 1 ? "s" : ""}` : ""}`, `${sheet.label} \xB7 ${size}`, sheet.label];
-    return all2.find((s) => s.length <= 60) ?? sheet.label;
-  }
-  function linePills({ picks, thickness, units: units2, saved = [] }) {
+  var newChoice = (saved) => ({ id: `new:${saved.length}`, label: "New\u2026" });
+  var isNew = (id) => String(id).startsWith("new:");
+  function linePills({ picks, thickness, units: units2, saved = [], made }) {
     const pills = [];
     if (picks >= 2)
       pills.push({
@@ -12989,14 +12983,9 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         ],
         default: "these"
       });
-    const fresh = { id: NEW_SETTINGS, label: "New settings\u2026" };
-    if (!saved.length) return [...pills, { id: "use", label: "Settings", options: [fresh], default: NEW_SETTINGS }];
-    const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units2) }));
-    return [
-      ...pills,
-      { id: "use", label: "Settings", options: [{ id: "saved", label: "Use saved settings" }, fresh], default: "saved" },
-      { id: "sheet", label: "Select sheet", options, default: options[0].id }
-    ];
+    const options = [...saved.map((s) => ({ id: s.id, label: s.label.slice(0, 60) })), newChoice(saved)];
+    const start = options.find((o) => o.id === made) ?? options[0];
+    return [...pills, { id: "sheet", label: "Select configuration", options, default: start.id }];
   }
   function sheetLayoutParams({ every, thickness, parts, sheet, spacingExpr, margin, zones, noGoZones, partsInHoles, commonLine, kerf }) {
     const params = {
@@ -15070,7 +15059,7 @@ px (96 to the inch)?" };
       const out = [
         pick("which", "Sheet", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "A new sheet" }),
         { id: "name", type: "text", label: "Name", value: draft.name },
-        { id: "set", type: "text", label: "Set (optional)", value: draft.set },
+        { id: "set", type: "text", label: "Shared file (optional)", value: draft.set },
         mm2("width", "Width", draft.width, SIDE),
         mm2("height", "Height", draft.height, SIDE),
         mm2("margin", "Margin", draft.margin, MARGIN),
@@ -15270,7 +15259,7 @@ px (96 to the inch)?" };
           draft = fresh(put.sheet);
           base = structuredClone(draft);
           await load();
-          said = `Saved. "${draft.name}" is in the Sheet choices now.`;
+          said = `Saved. "${draft.name}" is in the choices now.`;
           await saved();
           sheet = put.sheet;
         }
@@ -30096,12 +30085,14 @@ ENDTAB"];
     });
     return mine;
   }
+  var madeSheet = null;
   async function addLine(result2) {
     const pills = result2.ok ? linePills({
       picks: result2.parts.length,
       thickness: result2.thickness,
       units,
-      saved: savedSheets
+      saved: savedSheets,
+      made: madeSheet
     }) : [];
     await frcshaper.prompts.add({
       id: "nest",
@@ -30129,8 +30120,14 @@ ENDTAB"];
     await loadSheets();
     const every = result2.parts.length === 1 || values.parts === "all";
     const what = { every, thickness: result2.thickness, parts: result2.parts };
-    if (values.use === NEW_SETTINGS || !savedSheets.length)
-      return editor.open({ use: (sheet2) => insert({ ...what, sheet: offered([sheet2])[0] }) });
+    if (isNew(values.sheet))
+      return editor.open({
+        use: (saved) => {
+          const [sheet2] = offered([saved]);
+          madeSheet = sheet2.id;
+          return insert({ ...what, sheet: sheet2 });
+        }
+      });
     const sheet = savedSheets.find((s) => s.id === values.sheet);
     if (!sheet) {
       await frcshaper.ui.note("That sheet isn't among your saved sheets any more. Pick another one.");

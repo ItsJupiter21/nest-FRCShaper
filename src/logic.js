@@ -69,10 +69,6 @@ export const count = (n) => Math.round(n).toLocaleString("en-US");
 
 // ── The pills ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A sheet's size in the person's units: "1000 × 600", "39.4 × 23.6 in". */
-export const sheetLabel = ({ w, h }, units) =>
-  units === "in" ? `${trim(w / IN, 1)} × ${trim(h / IN, 1)} in` : `${trim(w, 1)} × ${trim(h, 1)}`;
-
 /**
  * The references to try for Sheet layout. `released`: Nest's own, newest first, each { ref, zones: false for one from before no-go
  * zones and parts in holes, "rows" for V35's list, "text" for JSON }. `linked`: the person's own copy (Settings), used alone. `byName`: the toolbar's, whichever version that is. With
@@ -96,19 +92,15 @@ export function zonesIn(text) {
 /** A length in mm as an expression for Onshape ("12.7 mm"): to the nanometre, so inch values stay exact. */
 export const lengthExpr = (mm) => `${trim(mm, 6)} mm`;
 
-/** The choice that opens the Saved sheets panel on a new one; saved there, it is used (main.js runLine). */
-export const NEW_SETTINGS = "new";
+/**
+ * The choice that opens the Saved sheets panel on a new one; saved there, it is used (main.js runLine). Its id has how many are saved:
+ * FRCShaper starts a pill on its last choice, and after a new one is saved that should be the sheet, not another new one.
+ */
+const newChoice = (saved) => ({ id: `new:${saved.length}`, label: "New…" });
+export const isNew = (id) => String(id).startsWith("new:");
 
-/** A saved sheet as a choice, with what it gives: "TR PC · 1000 × 600, 3 no-go zones", as far as it fits in the 60 characters. */
-export function savedLabel(sheet, units) {
-  const size = sheetLabel({ w: sheet.w, h: sheet.h }, units);
-  const n = sheet.zones?.length ?? 0;
-  const all = [`${sheet.label} · ${size}${n ? `, ${n} no-go zone${n > 1 ? "s" : ""}` : ""}`, `${sheet.label} · ${size}`, sheet.label];
-  return all.find((s) => s.length <= 60) ?? sheet.label;
-}
-
-/** The pills for the picked parts (Parts only with 2+ picked): saved settings or new ones, and which saved sheet. Without `saved` sheets, new ones. */
-export function linePills({ picks, thickness, units, saved = [] }) {
+/** The pills for the picked parts (Parts only with 2+ picked), and one for the `saved` sheets, New… last. `made`: the id of the one last made there. */
+export function linePills({ picks, thickness, units, saved = [], made }) {
   const pills = [];
   if (picks >= 2)
     pills.push({
@@ -120,14 +112,9 @@ export function linePills({ picks, thickness, units, saved = [] }) {
       ],
       default: "these",
     });
-  const fresh = { id: NEW_SETTINGS, label: "New settings…" };
-  if (!saved.length) return [...pills, { id: "use", label: "Settings", options: [fresh], default: NEW_SETTINGS }];
-  const options = saved.map((s) => ({ id: s.id, label: savedLabel(s, units) }));
-  return [
-    ...pills,
-    { id: "use", label: "Settings", options: [{ id: "saved", label: "Use saved settings" }, fresh], default: "saved" },
-    { id: "sheet", label: "Select sheet", options, default: options[0].id },
-  ];
+  const options = [...saved.map((s) => ({ id: s.id, label: s.label.slice(0, 60) })), newChoice(saved)];
+  const start = options.find((o) => o.id === made) ?? options[0];
+  return [...pills, { id: "sheet", label: "Select configuration", options, default: start.id }];
 }
 
 /**

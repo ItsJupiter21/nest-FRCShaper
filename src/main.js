@@ -182,6 +182,7 @@ function rejudge(items) {
   return mine;
 }
 
+let madeSheet = null; // the id of the sheet last made with New…
 async function addLine(result) {
   const pills = result.ok
     ? L.linePills({
@@ -189,6 +190,7 @@ async function addLine(result) {
         thickness: result.thickness,
         units,
         saved: savedSheets,
+        made: madeSheet,
       })
     : [];
   await frcshaper.prompts.add({
@@ -222,8 +224,14 @@ async function runLine(selection, values) {
   await loadSheets(); // (another tab may have changed one: its zones as they are now)
   const every = result.parts.length === 1 || values.parts === "all";
   const what = { every, thickness: result.thickness, parts: result.parts };
-  if (values.use === L.NEW_SETTINGS || !savedSheets.length)
-    return editor.open({ use: (sheet) => insert({ ...what, sheet: offered([sheet])[0] }) });
+  if (L.isNew(values.sheet))
+    return editor.open({
+      use: (saved) => {
+        const [sheet] = offered([saved]);
+        madeSheet = sheet.id;
+        return insert({ ...what, sheet });
+      },
+    });
   const sheet = savedSheets.find((s) => s.id === values.sheet);
   if (!sheet) {
     await frcshaper.ui.note("That sheet isn't among your saved sheets any more. Pick another one.");

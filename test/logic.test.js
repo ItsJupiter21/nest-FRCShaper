@@ -36,16 +36,11 @@ test("where the line comes up: the feature limit and the Origin Cube", () => {
   assert.equal(L.placeAllows([{ name: "Origin Cube 1", type: "originCube" }], { noOriginCube: false }), true);
 });
 
-test("a sheet's size, in the person's units", () => {
-  assert.equal(L.sheetLabel({ w: 1000, h: 600 }, "mm"), "1000 × 600");
-  assert.equal(L.sheetLabel({ w: 1000, h: 600 }, "in"), "39.4 × 23.6 in");
-});
-
-test("the pills: Parts only with 2+ picked; without saved sheets only new settings", () => {
+test("the pills: Parts only with 2+ picked; without saved sheets only New…", () => {
   const saved = [{ id: "saved:A", label: "A", w: 1000, h: 600 }];
-  assert.deepEqual(L.linePills({ picks: 1, thickness: 6.35, units: "mm", saved }).map((p) => p.id), ["use", "sheet"]);
+  assert.deepEqual(L.linePills({ picks: 1, thickness: 6.35, units: "mm", saved }).map((p) => p.id), ["sheet"]);
   const two = L.linePills({ picks: 2, thickness: 6.35, units: "in" });
-  assert.deepEqual(two.map((p) => [p.id, p.default]), [["parts", "these"], ["use", "new"]]);
+  assert.deepEqual(two.map((p) => [p.id, p.default]), [["parts", "these"], ["sheet", "new:0"]]);
   assert.deepEqual(two[0].options.map((o) => o.label), ["These 2 parts", "All 0.25 in thick"]);
 });
 

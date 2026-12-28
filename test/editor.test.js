@@ -42,7 +42,7 @@ test("making a sheet with zones: the panel's fields follow the zone, Save puts i
     { ...PC, margin: 10, spacing: 10, partsInHoles: true, commonLine: false, zones: [PC.zones[0], { kind: "circle", x: 20, y: 25, diameter: 20, repeat: { count: 4, stepX: 150, stepY: 0 } }] },
   ]);
   await world.select(["hf1"]);
-  assert.deepEqual((await pill(world)).options.map((o) => [o.id, o.label]), [["saved:PC sheet", "PC sheet · 1000 × 600, 2 no-go zones"]]);
+  assert.deepEqual((await pill(world)).options.map((o) => [o.id, o.label]), [["saved:PC sheet", "PC sheet"], ["new:1", "New…"]]);
 });
 
 test("choosing another zone shows its own numbers, and doesn't put the last one's in it", async () => {
@@ -188,12 +188,12 @@ async function fresh(opts = {}, items = [PC]) {
   const world = await loadNest({ exportText: "", ...opts });
   await upload(world, items);
   await world.select(["hf1", "hf2"]);
-  await world.clickLine("nest", { use: "new" });
+  await world.clickLine("nest", { sheet: `new:${items.length}` });
   return world;
 }
 const saveLabel = (world) => world.panel.raw.buttons.find((b) => b.id === "save").label;
 
-test("New settings…: the panel on a new sheet; Save and nest saves it and puts it in", async () => {
+test("New…: the panel on a new sheet; Save and nest saves it and puts it in", async () => {
   for (const items of [[PC], []]) {
     const world = await fresh({}, items);
     assert.equal(inserted(world).length, 0);
@@ -203,10 +203,14 @@ test("New settings…: the panel on a new sheet; Save and nest saves it and puts
     const { params } = inserted(world)[0];
     assert.deepEqual([params.width, params.height, params.distance, params.margin, params.items.length], ["1200 mm", "800 mm", "4.2 mm", "10 mm", 2]);
     assert.equal(world.panel, null);
+    // the next time the line starts on it, also for FRCShaper's memory: the New… picked then has another id
+    await world.select(["hf2"]);
+    const next = await pill(world);
+    assert.deepEqual([next.default, next.options.at(-1).id], ["saved:Wood", `new:${items.length + 1}`]);
   }
 });
 
-test("New settings…: what can't be saved is said, and nothing goes in; what couldn't go in is still saved", async () => {
+test("New…: what can't be saved is said, and nothing goes in; what couldn't go in is still saved", async () => {
   const world = await fresh({ refuse: () => "a feature dialog is open" });
   await world.press("panel", "save", { name: "Wood", spacing: "" });
   assert.match(world.panel.raw.body, /Not saved: Part gap is empty/);
@@ -217,7 +221,7 @@ test("New settings…: what can't be saved is said, and nothing goes in; what co
   assert.deepEqual([inserted(world).length, saveLabel(world)], [0, "Save and nest"]);
 });
 
-test("New settings…: in another tab, or opened with ▭, Save only saves", async () => {
+test("New…: in another tab, or opened with ▭, Save only saves", async () => {
   const world = await fresh();
   await world.goTo("assembly");
   assert.equal(saveLabel(world), "Save");
@@ -250,13 +254,13 @@ test("a set in one uploaded file: PC and Wood are each a choice, and go in with 
   assert.match(world.notes.at(-1), /"Bad \(in Team sheets\)" can't be used/);
   await world.select(["hf1"]);
   const options = (await pill(world)).options.slice(0, 2);
-  assert.deepEqual(options.map((o) => o.label), ["PC · 1000 × 600, 1 no-go zone", "Wood · 1200 × 800"]);
+  assert.deepEqual(options.map((o) => o.label), ["PC", "Wood"]);
   for (const o of options) await world.clickLine("nest", { sheet: o.id });
   const got = inserted(world).map((f) => [f.params.width, f.params.zones?.length]);
   assert.deepEqual(got, [["1000 mm", 1], ["1200 mm", undefined]]);
 });
 
-test("a set made in the panel: the same Set name puts sheets in one file; Remove this sheet asks once more", async () => {
+test("a set made in the panel: the same Shared file name puts sheets in one file; Remove this sheet asks once more", async () => {
   const world = await editor();
   await world.press("panel", "save", { name: "PC", set: "Team" });
   await world.press("panel", "copy");

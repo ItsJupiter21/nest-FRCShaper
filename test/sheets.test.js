@@ -87,8 +87,8 @@ test("the Sheet pill holds all of them, with their whole ids (FRCShaper: 30 choi
   const most = S.offered(Array.from({ length: S.MAX_SHEETS }, (_, i) => ({ ...PC, name: String(i >> 1).padStart(34, "x"), ...(i % 2 ? { set: "s".repeat(60) } : {}) })));
   assert.equal(new Set(most.map((o) => o.id)).size, S.MAX_SHEETS);
   assert.equal(new Set(most.map((o) => o.label)).size, S.MAX_SHEETS);
-  const [, pill] = linePills({ picks: 1, thickness: 5, units: "in", saved: most });
-  assert.equal(pill.options.length, S.MAX_SHEETS);
+  const [pill] = linePills({ picks: 1, thickness: 5, units: "in", saved: most });
+  assert.equal(pill.options.length, S.MAX_SHEETS + 1);
   assert.ok(pill.options.length <= 30);
   for (const o of pill.options) assert.ok(o.id.length <= 40 && o.label.length <= 60);
 });
@@ -234,17 +234,16 @@ test("a sheet's own edge margin, spacing and parts in holes: each may be left ou
   assert.deepEqual(set.sheets, [{ ...IN, ...own }]);
 });
 
-test("the pills with saved sheets: saved settings or new ones, and which sheet; without any, new ones", () => {
+test("the pills with saved sheets: one, with their names and New… last", () => {
   const saved = S.offered([{ ...PC, name: "TR PC" }, { ...WOOD, name: "TR wood" }, { ...PC, name: "One", zones: PC.zones.slice(0, 1) }]);
   const pills = (o) => linePills({ picks: 1, thickness: 5, units: "mm", ...o });
-  const [use, pill, ...more] = pills({ saved });
-  assert.deepEqual([use.default, use.options.map((o) => o.label)], ["saved", ["Use saved settings", "New settings…"]]);
+  const [pill, ...more] = pills({ saved });
   assert.deepEqual(more, []);
-  assert.equal(pill.label, "Select sheet");
-  assert.deepEqual(pill.options.map((o) => o.label), ["TR PC · 1000 × 600, 3 no-go zones", "TR wood · 1200 × 800", "One · 1000 × 600, 1 no-go zone"]);
+  assert.equal(pill.label, "Select configuration");
+  assert.deepEqual(pill.options.map((o) => o.label), ["TR PC", "TR wood", "One", "New…"]);
   assert.equal(pill.default, "saved:TR PC");
-  assert.deepEqual(pills({ picks: 2, saved }).map((p) => p.id), ["parts", "use", "sheet"]);
-  assert.deepEqual(pills({ saved: [] }).map((p) => [p.id, p.label, p.default]), [["use", "Settings", "new"]]);
+  assert.deepEqual(pills({ picks: 2, saved }).map((p) => p.id), ["parts", "sheet"]);
+  assert.deepEqual(pills({ saved: [] }).map((p) => [p.id, p.label, p.default]), [["sheet", "Select configuration", "new:0"]]);
 });
 
 test("a sheet's own common-line cutting, with or without its kerf; a kerf without it is left out", () => {

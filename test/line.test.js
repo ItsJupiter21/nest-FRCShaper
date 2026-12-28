@@ -19,8 +19,8 @@ test("the line: its title follows the picked part's thickness, in the person's u
   await world.select(["hf1"]);
   assert.deepEqual(await labels(world), ["Nest every 0.25 in part on sheets"]);
   const [line] = await world.visibleLines();
-  assert.deepEqual(line.pills.map((p) => p.id), ["use", "sheet"]);
-  assert.equal(line.pills[1].options[0].label, "Usual · 39.4 × 23.6 in");
+  assert.deepEqual(line.pills.map((p) => p.id), ["sheet"]);
+  assert.equal(line.pills[0].options[0].label, "Usual");
 });
 
 test("the line with several picks, a part that isn't flat, and different thicknesses", async () => {
@@ -70,7 +70,7 @@ test("no saved sheets yet: Enter opens the panel on a new one", async () => {
   const world = await load({ exportText: "" });
   await world.select(["hf1"]);
   const [line] = await world.visibleLines();
-  assert.deepEqual(line.pills.map((p) => [p.id, p.options.map((o) => o.label)]), [["use", ["New settings…"]]]);
+  assert.deepEqual(line.pills.map((p) => [p.id, p.options.map((o) => o.label)]), [["sheet", ["New…"]]]);
   await world.clickLine("nest");
   assert.equal(sheetLayouts(world).length, 0);
   assert.equal(world.panel.raw.title, "Saved sheets");
