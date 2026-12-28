@@ -12915,6 +12915,7 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
   var keys = [
     {
       id: "nest",
+      group: "Opening Nest",
       label: "Open Nest",
       default: "Shift+M"
     }
