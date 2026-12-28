@@ -72,36 +72,10 @@
       "id": "sheets",
       "type": "saved",
       "label": "Your sheets",
-      "note": "Sheets with their no-go zones: one in a file, or a set of them. Make or change one with ▭ at the top of the Nest window.",
+      "note": "Each with its own size and no-go zones and, if you like, its own edge margin, spacing, parts in holes, common-line cutting and kerf. Make or change one with ▭ at the top of the Nest window.",
       "file": "nestsheet.json",
       "format": "nest-sheet 1",
       "max": 20
-    },
-    {
-      "id": "ownSheet",
-      "type": "list",
-      "label": "Your own sheet",
-      "max": 1,
-      "fields": [
-        {
-          "id": "w",
-          "type": "number",
-          "label": "Width",
-          "unit": "mm",
-          "min": 50,
-          "max": 10000
-        },
-        {
-          "id": "h",
-          "type": "number",
-          "label": "Height",
-          "unit": "mm",
-          "min": 50,
-          "max": 10000
-        }
-      ],
-      "default": [],
-      "note": "Width × height, offered beside the usual sheets. For more of them, or no-go zones, use Your sheets."
     },
     {
       "id": "margin",
@@ -111,21 +85,21 @@
       "min": 0,
       "max": 200,
       "default": 10,
-      "note": "Kept clear along the sheet's edges, for new Sheet layouts. Apart from the spacing between parts."
+      "note": "For sheets without their own: kept clear along the sheet's edges. Apart from the spacing between parts. Counts for new Sheet layouts."
     },
     {
       "id": "partsInHoles",
       "type": "switch",
       "label": "Parts in holes",
       "default": true,
-      "note": "Small parts in big parts' holes, for new Sheet layouts and ones without their own Parts in holes box."
+      "note": "For sheets without their own: small parts go in big parts' holes. Counts for new Sheet layouts."
     },
     {
       "id": "commonLine",
       "type": "switch",
       "label": "Common-line cutting",
       "default": false,
-      "note": "Straight edges of two parts are lined up so one cut serves both. For new Sheet layouts and ones without their own box."
+      "note": "For sheets without their own: straight edges of two parts are lined up so one cut serves both. Counts for new Sheet layouts."
     },
     {
       "id": "kerf",
@@ -135,7 +109,7 @@
       "min": 0,
       "max": 20,
       "default": 0.2,
-      "note": "For common-line cutting: how wide the cut is, a router's tool diameter or a laser's kerf. Set it right: parts that share a cut sit this far apart."
+      "note": "For sheets without their own: how wide a shared cut is, a router's tool diameter or a laser's kerf. Set it right: parts that share a cut sit this far apart."
     },
     {
       "id": "line",
@@ -183,6 +157,32 @@
       "default": "",
       "max": 300,
       "note": "A linked FeatureScript used in place of Nest's: its reference, or its name on your toolbar."
+    },
+    {
+      "id": "ownSheet",
+      "type": "list",
+      "label": "Your own sheet (the old way)",
+      "max": 1,
+      "fields": [
+        {
+          "id": "w",
+          "type": "number",
+          "label": "Width",
+          "unit": "mm",
+          "min": 50,
+          "max": 10000
+        },
+        {
+          "id": "h",
+          "type": "number",
+          "label": "Height",
+          "unit": "mm",
+          "min": 50,
+          "max": 10000
+        }
+      ],
+      "default": [],
+      "note": "Only a width × height, offered beside the usual sheets. Your sheets can do more."
     }
   ],
   "keys": [
