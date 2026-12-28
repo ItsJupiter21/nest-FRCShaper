@@ -91,12 +91,12 @@ export function sheetLabel(sheet, units) {
   return units === "in" ? `${trim(sheet.w / IN, 1)} × ${trim(sheet.h / IN, 1)} in` : `${trim(sheet.w, 1)} × ${trim(sheet.h, 1)}`;
 }
 
-/** The sheets on offer: the fixed ones, the person's own (Settings), if any, and their saved ones (sheets.js `offered`). */
-export function sheetsOnOffer(own, saved = []) {
+/** The sheets on offer beside the saved ones: the fixed ones and the person's own (Settings), if any. */
+export function sheetsOnOffer(own) {
   const row = Array.isArray(own) ? own[0] : null;
   const w = Number(row?.w), h = Number(row?.h);
   const ok = w >= 50 && w <= 10000 && h >= 50 && h <= 10000;
-  return [...SHEETS, ...(ok ? [{ id: "own", w, h }] : []), ...saved];
+  return [...SHEETS, ...(ok ? [{ id: "own", w, h }] : [])];
 }
 
 /**
@@ -154,8 +154,22 @@ export function spacingOf(id) {
 /** A length in mm as an expression for Onshape ("12.7 mm"): to the nanometre, so inch values stay exact. */
 export const lengthExpr = (mm) => `${trim(mm, 6)} mm`;
 
-/** The pills for the picked parts (Parts only with 2+ picked). */
-export function linePills({ picks, thickness, units, sheets, sheetDefault }) {
+/** The Sheet pill's last choice, once there are saved sheets: a card asks for the rest (main.js askCustom). */
+export const CUSTOM = "custom";
+
+/** A saved sheet as a choice, with what it gives: "TR PC · 1000 × 600, 3 no-go zones", as far as it fits in the 60 characters. */
+export function savedLabel(sheet, units) {
+  const size = sheetLabel({ w: sheet.w, h: sheet.h }, units);
+  const n = sheet.zones?.length ?? 0;
+  const all = [`${sheet.label} · ${size}${n ? `, ${n} no-go zone${n > 1 ? "s" : ""}` : ""}`, `${sheet.label} · ${size}`, sheet.label];
+  return all.find((s) => s.length <= 60) ?? sheet.label;
+}
+
+/**
+ * The pills for the picked parts (Parts only with 2+ picked). With `saved` sheets the Sheet pill has only those, then Custom…, and
+ * there is no Spacing pill: a sheet has its own, and Custom… asks. Without: `sheets` and the spacing.
+ */
+export function linePills({ picks, thickness, units, sheets, sheetDefault, saved = [] }) {
   const pills = [];
   if (picks >= 2)
     pills.push({
@@ -167,6 +181,10 @@ export function linePills({ picks, thickness, units, sheets, sheetDefault }) {
       ],
       default: "these",
     });
+  if (saved.length) {
+    const options = [...saved.map((s) => ({ id: s.id, label: savedLabel(s, units) })), { id: CUSTOM, label: "Custom…" }];
+    return [...pills, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
+  }
   pills.push({
     id: "sheet",
     label: "Sheet",

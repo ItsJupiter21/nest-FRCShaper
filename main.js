@@ -12970,11 +12970,11 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     if (sheet.label) return sheet.label;
     return units2 === "in" ? `${trim(sheet.w / IN, 1)} \xD7 ${trim(sheet.h / IN, 1)} in` : `${trim(sheet.w, 1)} \xD7 ${trim(sheet.h, 1)}`;
   }
-  function sheetsOnOffer(own2, saved = []) {
+  function sheetsOnOffer(own2) {
     const row = Array.isArray(own2) ? own2[0] : null;
     const w = Number(row?.w), h = Number(row?.h);
     const ok = w >= 50 && w <= 1e4 && h >= 50 && h <= 1e4;
-    return [...SHEETS, ...ok ? [{ id: "own", w, h }] : [], ...saved];
+    return [...SHEETS, ...ok ? [{ id: "own", w, h }] : []];
   }
   function layoutRefs({ released, linked, byName, zones }) {
     if (linked) return [{ ref: linked, zones: !!zones }];
@@ -13013,7 +13013,14 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     return null;
   }
   var lengthExpr = (mm2) => `${trim(mm2, 6)} mm`;
-  function linePills({ picks, thickness, units: units2, sheets, sheetDefault }) {
+  var CUSTOM = "custom";
+  function savedLabel(sheet, units2) {
+    const size = sheetLabel({ w: sheet.w, h: sheet.h }, units2);
+    const n = sheet.zones?.length ?? 0;
+    const all = [`${sheet.label} \xB7 ${size}${n ? `, ${n} no-go zone${n > 1 ? "s" : ""}` : ""}`, `${sheet.label} \xB7 ${size}`, sheet.label];
+    return all.find((s) => s.length <= 60) ?? sheet.label;
+  }
+  function linePills({ picks, thickness, units: units2, sheets, sheetDefault, saved = [] }) {
     const pills = [];
     if (picks >= 2)
       pills.push({
@@ -13025,6 +13032,10 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         ],
         default: "these"
       });
+    if (saved.length) {
+      const options = [...saved.map((s) => ({ id: s.id, label: savedLabel(s, units2) })), { id: CUSTOM, label: "Custom\u2026" }];
+      return [...pills, { id: "sheet", label: "Select sheet", options, default: options[0].id }];
+    }
     pills.push({
       id: "sheet",
       label: "Sheet",
@@ -28414,7 +28425,7 @@ ENDTAB"];
       frcshaper.log("Nest: couldn't read the saved sheets", why(e));
     }
   }
-  var sheetsNow = () => sheetsOnOffer(settings.ownSheet, savedSheets);
+  var sheetsNow = () => sheetsOnOffer(settings.ownSheet);
   var editor = createEditor({
     api: frcshaper,
     read: () => frcshaper.storage.get("sheets"),
@@ -28497,7 +28508,8 @@ ENDTAB"];
       thickness: result2.thickness,
       units,
       sheets: sheetsNow(),
-      sheetDefault: settings.sheet
+      sheetDefault: settings.sheet,
+      saved: savedSheets
     }) : [];
     await frcshaper.prompts.add({
       id: "nest",
@@ -28523,15 +28535,60 @@ ENDTAB"];
       return;
     }
     await loadSheets();
-    const sheets = sheetsNow();
-    const sheet = sheets.find((s) => s.id === values.sheet);
+    const every = result2.parts.length === 1 || values.parts === "all";
+    const what = { every, thickness: result2.thickness, parts: result2.parts };
+    if (values.sheet === CUSTOM) return askCustom(what, result2.label);
+    const sheet = [...savedSheets, ...sheetsNow()].find((s) => s.id === values.sheet);
     if (!sheet) {
       await frcshaper.ui.note("That sheet isn't among your sheets any more. Pick another one.");
       return;
     }
-    const every = result2.parts.length === 1 || values.parts === "all";
     const spacing = spacingOf(values.spacing) ?? spacingOf(defaultSpacing(units));
-    return insert({ every, thickness: result2.thickness, parts: result2.parts, sheet, spacingExpr: sheet.spacing === void 0 ? spacing.expr : lengthExpr(sheet.spacing) });
+    return insert({ ...what, sheet, spacingExpr: sheet.spacing === void 0 ? spacing.expr : lengthExpr(sheet.spacing) });
+  }
+  var customCard = null;
+  function closeCustom() {
+    const card = customCard;
+    customCard = null;
+    return card?.close();
+  }
+  async function askCustom(what, title, start = null) {
+    await closeCustom();
+    const last = start ?? await frcshaper.storage.get("custom").catch(() => null) ?? {};
+    const sheets = sheetsNow();
+    const known = (id) => sheets.some((s) => s.id === id);
+    const number = (v, { min, max }, otherwise) => typeof v === "number" && v >= min && v <= max ? v : otherwise;
+    const fields = [
+      {
+        id: "sheet",
+        type: "pick",
+        label: "Sheet",
+        options: sheets.map((s) => ({ id: s.id, label: sheetLabel(s, units) })),
+        value: known(last.sheet) ? last.sheet : known(settings.sheet) ? settings.sheet : sheets[0].id
+      },
+      { id: "spacing", type: "number", unit: "mm", label: "Spacing", ...SPACING, value: number(last.spacing, SPACING, spacingOf(defaultSpacing(units)).mm) },
+      { id: "margin", type: "number", unit: "mm", label: "Edge margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
+      { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? settings.partsInHoles !== false }
+    ];
+    let going = false;
+    const nest = async (v) => {
+      if (going) return;
+      const bad = fields.filter((f) => f.type === "number" && typeof v[f.id] !== "number").map((f) => f.label);
+      if (bad.length) return customCard?.update({ body: `${bad.join(" and ")} ${bad.length > 1 ? "are" : "is"} empty or out of range.` });
+      const sheet = sheets.find((s) => s.id === v.sheet);
+      if (!sheet) return;
+      going = true;
+      await closeCustom();
+      frcshaper.storage.set("custom", { sheet: v.sheet, spacing: v.spacing }).catch((e) => frcshaper.log("Nest: couldn't keep the custom sheet", why(e)));
+      const done = await insert({ ...what, sheet: { ...sheet, margin: v.margin, partsInHoles: v.partsInHoles }, spacingExpr: lengthExpr(v.spacing) });
+      if (done === false) await askCustom(what, title, v);
+    };
+    customCard = await frcshaper.ui.card({
+      title,
+      fields,
+      buttons: [{ id: "nest", label: "Nest", key: "Enter", onClick: nest }],
+      onClose: () => customCard = null
+    });
   }
   async function insert({ every, thickness, parts, sheet, spacingExpr }) {
     const zones = sheet.zones?.length ? sheet.zones : null;
@@ -28539,8 +28596,11 @@ ENDTAB"];
     const newer = !!zones || partsInHoles !== (settings.partsInHoles !== false);
     const refs = layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
     if (!refs.length) {
-      await frcshaper.ui.note(`"${sheet.label}" has ${zones ? "no-go zones" : "its own Parts in holes"}, which need${zones ? "" : "s"} a newer Sheet layout than this Nest has.`);
-      return;
+      await frcshaper.ui.note(
+        zones ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.` : "Parts in holes other than in Nest's settings needs a newer Sheet layout than this Nest has. C\
+hange it in the settings instead."
+      );
+      return false;
     }
     await frcshaper.nameStep("Nest");
     let feature = null, error = null;
@@ -28568,7 +28628,7 @@ ENDTAB"];
       await frcshaper.ui.note(
         dialogOpen(error) ? "Close the open dialog or sketch in Onshape, then try again." : `Couldn't add Sheet layout: ${why(error)}. You can insert Sheet layout yourself and press ${KEY}.`
       );
-      return;
+      return false;
     }
     featuresRead = null;
     const state = await waitForExport(feature, INSERT_WAIT);
@@ -28969,6 +29029,7 @@ ENDTAB"];
     });
     frcshaper.on("tab", (ctx) => {
       units = ctx.units;
+      closeCustom();
       featuresRead = null;
       outlines.clear();
     });

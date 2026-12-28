@@ -40,7 +40,7 @@ test("making a sheet with zones: the panel's fields follow the zone, Save puts i
     { ...PC, zones: [PC.zones[0], { kind: "circle", x: 20, y: 25, diameter: 20, repeat: { count: 4, stepX: 150, stepY: 0 } }] },
   ]);
   await world.select(["hf1"]);
-  assert.deepEqual((await pill(world)).options.at(-1), { id: "saved:PC sheet", label: "PC sheet" });
+  assert.deepEqual((await pill(world)).options.map((o) => [o.id, o.label]), [["saved:PC sheet", "PC sheet · 1000 × 600, 2 no-go zones"], ["custom", "Custom…"]]);
 });
 
 test("choosing another zone shows its own numbers, and doesn't put the last one's in it", async () => {
@@ -166,14 +166,76 @@ test("Sheet layout went in but exports no zones: nothing is packed", async () =>
   assert.equal(world.live("pack").length, 0);
 });
 
-test("the person's own sheet and their default stay as they were", async () => {
+test("the person's own sheet and their default stay: in the pill without saved sheets, else in Custom…", async () => {
   const world = await loadNest();
   await world.setSettings({ ownSheet: [{ w: 600, h: 1200 }], sheet: "own" });
-  await upload(world, [PC]);
   await world.select(["hf1"]);
-  const p = await pill(world);
-  assert.equal(p.default, "own");
-  assert.deepEqual(p.options.slice(-2).map((o) => o.id), ["own", "saved:PC sheet"]);
+  assert.equal((await pill(world)).default, "own");
+  await upload(world, [PC]);
+  await world.select(["hf2"]);
+  await world.clickLine("nest", { sheet: "custom" });
+  const f = card(world).raw.fields.find((x) => x.id === "sheet");
+  assert.equal(f.value, "own");
+  assert.equal(f.options.length, 9);
+  assert.ok(!f.options.some((o) => o.id.startsWith("saved:")));
+});
+
+const card = (world) => world.cards.at(-1);
+const inCard = (world) => Object.fromEntries(card(world).raw.fields.map((f) => [f.id, f.value]));
+async function custom(opts = {}) {
+  const world = await loadNest({ exportText: "", ...opts });
+  await upload(world, [PC]);
+  await world.setSettings({ margin: 7 });
+  await world.select(["hf1", "hf2"]);
+  await world.clickLine("nest", { sheet: "custom" });
+  return world;
+}
+
+test("Custom…: Enter on the line puts nothing in yet; the card's Enter does, with all four", async () => {
+  const world = await custom();
+  assert.equal(inserted(world).length, 0);
+  assert.deepEqual(inCard(world), { sheet: "1000x600", spacing: 10, margin: 7, partsInHoles: true });
+  const { title } = card(world).raw;
+  await world.pressEnter(title, { sheet: "4x8ft", spacing: 4.2, margin: 0 });
+  const { params } = inserted(world)[0];
+  assert.deepEqual([params.width, params.height, params.distance, params.margin, params.items.length], ["96 in", "48 in", "4.2 mm", "0 mm", 2]);
+  assert.equal("zones" in params, false);
+  assert.equal(world.cards.length, 0);
+  // the next time: that sheet and spacing, and the settings' margin
+  await world.clickLine("nest", { sheet: "custom" });
+  assert.deepEqual(inCard(world), { sheet: "4x8ft", spacing: 4.2, margin: 7, partsInHoles: true });
+});
+
+test("Custom… in inches: 3/8 in, exactly", async () => {
+  const world = await custom({ units: "in" });
+  await world.press(card(world).raw.title, "nest");
+  assert.equal(inserted(world)[0].params.distance, "9.525 mm");
+});
+
+test("Custom…: a number left empty is said, and nothing goes in", async () => {
+  const world = await custom();
+  await world.press(card(world).raw.title, "nest", { spacing: "", margin: "" });
+  assert.match(card(world).raw.body, /Spacing and Edge margin are empty or out of range/);
+  assert.equal(inserted(world).length, 0);
+});
+
+test("Custom…: when nothing could go in, the card is back with what was filled in", async () => {
+  const world = await custom({ refuse: () => "a feature dialog is open" });
+  await world.press(card(world).raw.title, "nest", { sheet: "2x4ft", spacing: 3, margin: 1 });
+  assert.match(world.notes.at(-1), /Close the open dialog/);
+  assert.deepEqual(inCard(world), { sheet: "2x4ft", spacing: 3, margin: 1, partsInHoles: true });
+  assert.equal(world.cards.length, 1);
+  await world.press(card(world).raw.title, "nest", { partsInHoles: false });
+  assert.match(world.notes.at(-1), /needs a newer Sheet layout/);
+  assert.equal(inCard(world).partsInHoles, false);
+});
+
+test("Custom…: one card at a time, and what storage has is checked", async () => {
+  const world = await custom();
+  world.storage.custom = { sheet: "gone", spacing: "wide" };
+  await world.clickLine("nest", { sheet: "custom" });
+  assert.equal(world.cards.length, 1);
+  assert.deepEqual(inCard(world), { sheet: "1000x600", spacing: 10, margin: 7, partsInHoles: true });
 });
 
 test("all the way: a saved sheet with a blocked side and four clamps is packed clear of them, and applied", { timeout: 60_000 }, async () => {
@@ -202,8 +264,8 @@ test("a set in one uploaded file: PC and Wood are each a choice, and go in with 
   assert.match(world.notes.at(-1), /"Bad \(in Team sheets\)" can't be used/);
   await world.setSettings({ linkedRef: "My sheet layout" });
   await world.select(["hf1"]);
-  const options = (await pill(world)).options.slice(-2);
-  assert.deepEqual(options.map((o) => o.label), ["PC", "Wood"]);
+  const options = (await pill(world)).options.slice(0, 2);
+  assert.deepEqual(options.map((o) => o.label), ["PC · 1000 × 600, 1 no-go zone", "Wood · 1200 × 800"]);
   for (const o of options) await world.clickLine("nest", { sheet: o.id });
   const got = inserted(world).map((f) => [f.params.width, f.params.zones?.length]);
   assert.deepEqual(got, [["1000 mm", 1], ["1200 mm", undefined]]);
@@ -235,20 +297,20 @@ test("storage is full: said, and what was being changed is still there", async (
   assert.equal(field(world, "name").value, "PC");
 });
 
-test("a sheet's own edge margin, spacing and parts in holes go in; one without them takes the settings and the pill", async () => {
+test("a sheet's own edge margin, spacing and parts in holes go in; one without them takes the settings and the usual spacing", async () => {
   const world = await loadNest({ exportText: "" });
   await upload(world, [{ ...PLAIN, margin: 0, spacing: 9.525, partsInHoles: false }, { ...PLAIN, name: "Plain" }]);
   await world.setSettings({ margin: 7, partsInHoles: true });
   await world.select(["hf1"]);
   // without the feature's Parts in holes box it can't be kept: not put in
-  await world.clickLine("nest", { sheet: "saved:Offcut", spacing: "mm:3" });
-  assert.match(world.notes.at(-1), /has its own Parts in holes, which needs a newer/);
+  await world.clickLine("nest", { sheet: "saved:Offcut" });
+  assert.match(world.notes.at(-1), /Parts in holes other than in Nest's settings needs a newer/);
   assert.equal(inserted(world).length, 0);
   await world.setSettings({ linkedRef: "My sheet layout" });
-  await world.clickLine("nest", { sheet: "saved:Offcut", spacing: "mm:3" });
-  await world.clickLine("nest", { sheet: "saved:Plain", spacing: "mm:3" });
+  await world.clickLine("nest", { sheet: "saved:Offcut" });
+  await world.clickLine("nest", { sheet: "saved:Plain" });
   const got = inserted(world).map((f) => [f.params.margin, f.params.distance, f.params.partsInHoles]);
-  assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["7 mm", "3 mm", undefined]]);
+  assert.deepEqual(got, [["0 mm", "9.525 mm", false], ["7 mm", "10 mm", undefined]]);
 });
 
 test("they are set in the panel, and taken off again", async () => {
@@ -265,4 +327,10 @@ test("they are set in the panel, and taken off again", async () => {
   await world.type("panel", { ownSpacing: false });
   await world.press("panel", "save", { holes: "setting" });
   assert.deepEqual(Object.keys(world.storage.sheets[0]), ["format", "name", "width", "height", "zones"]);
+});
+
+test("Custom…: the card goes when the person goes to another tab", async () => {
+  const world = await custom();
+  await world.goTo("assembly");
+  assert.equal(world.cards.length, 0);
 });

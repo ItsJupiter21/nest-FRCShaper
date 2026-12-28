@@ -87,12 +87,11 @@ test("the Sheet pill holds all of them, with their whole ids (FRCShaper: 30 choi
   const most = S.offered(Array.from({ length: S.MAX_SHEETS }, (_, i) => ({ ...PC, name: String(i >> 1).padStart(34, "x"), ...(i % 2 ? { set: "s".repeat(60) } : {}) })));
   assert.equal(new Set(most.map((o) => o.id)).size, S.MAX_SHEETS);
   assert.equal(new Set(most.map((o) => o.label)).size, S.MAX_SHEETS);
-  const sheets = sheetsOnOffer([{ w: 700, h: 500 }], most);
-  const [pill] = linePills({ picks: 1, thickness: 5, units: "in", sheets, sheetDefault: "own" });
+  const [pill] = linePills({ picks: 1, thickness: 5, units: "in", sheets: sheetsOnOffer([]), sheetDefault: "own", saved: most });
+  assert.equal(pill.options.length, S.MAX_SHEETS + 1);
   assert.ok(pill.options.length <= 30);
   for (const o of pill.options) assert.ok(o.id.length <= 40 && o.label.length <= 60);
-  assert.equal(pill.default, "own");
-  assert.equal(pill.options.at(-1).label, most.at(-1).label);
+  assert.equal(pill.options.at(-1).id, "custom");
 });
 
 test("as Sheet layout's rows, and how many zones it exports for them", () => {
@@ -234,4 +233,16 @@ test("a sheet's own edge margin, spacing and parts in holes: each may be left ou
   ]) assert.match(S.readSheet({ ...PC, ...bad }).problem, why);
   const [set] = S.putSheet([], { ...PC, ...own, set: "Team" }).items;
   assert.deepEqual(set.sheets, [{ ...IN, ...own }]);
+});
+
+test("the pills with saved sheets: only those, with what they give, then Custom…; without any, as before", () => {
+  const saved = S.offered([{ ...PC, name: "TR PC" }, { ...WOOD, name: "TR wood" }, { ...PC, name: "One", zones: PC.zones.slice(0, 1) }]);
+  const pills = (o) => linePills({ picks: 1, thickness: 5, units: "mm", sheets: sheetsOnOffer([]), sheetDefault: "4x8ft", ...o });
+  const [pill, ...more] = pills({ saved });
+  assert.deepEqual(more, []);
+  assert.equal(pill.label, "Select sheet");
+  assert.deepEqual(pill.options.map((o) => o.label), ["TR PC · 1000 × 600, 3 no-go zones", "TR wood · 1200 × 800", "One · 1000 × 600, 1 no-go zone", "Custom…"]);
+  assert.equal(pill.default, "saved:TR PC");
+  assert.deepEqual(pills({ picks: 2, saved }).map((p) => p.id), ["parts", "sheet"]);
+  assert.deepEqual(pills({ saved: [] }).map((p) => [p.id, p.label, p.default]), [["sheet", "Sheet", "4x8ft"], ["spacing", "Spacing", "mm:10"]]);
 });

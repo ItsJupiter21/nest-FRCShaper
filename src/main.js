@@ -11,7 +11,7 @@ import * as L from "./logic.js";
 import { createChecker } from "./checker.js";
 import { createWindow } from "./window.js";
 import { createEditor } from "./editor.js";
-import { exportedZones, offered, readSheets, zoneRows } from "./sheets.js";
+import { MARGIN, SPACING, exportedZones, offered, readSheets, zoneRows } from "./sheets.js";
 import { drawingOf } from "./drawing.js";
 import { engineBytes } from "./engine-bytes.js";
 import { packWorker } from "./gen/pack-worker.js";
@@ -79,7 +79,7 @@ async function loadSheets() {
     frcshaper.log("Nest: couldn't read the saved sheets", why(e));
   }
 }
-const sheetsNow = () => L.sheetsOnOffer(settings.ownSheet, savedSheets);
+const sheetsNow = () => L.sheetsOnOffer(settings.ownSheet);
 
 const editor = createEditor({
   api: frcshaper,
@@ -182,6 +182,7 @@ async function addLine(result) {
         units,
         sheets: sheetsNow(),
         sheetDefault: settings.sheet,
+        saved: savedSheets,
       })
     : [];
   await frcshaper.prompts.add({
@@ -213,18 +214,68 @@ async function runLine(selection, values) {
     return;
   }
   await loadSheets(); // (another tab may have changed one: its zones as they are now)
-  const sheets = sheetsNow();
-  const sheet = sheets.find((s) => s.id === values.sheet);
+  const every = result.parts.length === 1 || values.parts === "all";
+  const what = { every, thickness: result.thickness, parts: result.parts };
+  if (values.sheet === L.CUSTOM) return askCustom(what, result.label);
+  const sheet = [...savedSheets, ...sheetsNow()].find((s) => s.id === values.sheet);
   if (!sheet) {
     await frcshaper.ui.note("That sheet isn't among your sheets any more. Pick another one.");
     return;
   }
-  const every = result.parts.length === 1 || values.parts === "all";
   const spacing = L.spacingOf(values.spacing) ?? L.spacingOf(L.defaultSpacing(units));
-  return insert({ every, thickness: result.thickness, parts: result.parts, sheet, spacingExpr: sheet.spacing === undefined ? spacing.expr : L.lengthExpr(sheet.spacing) });
+  return insert({ ...what, sheet, spacingExpr: sheet.spacing === undefined ? spacing.expr : L.lengthExpr(sheet.spacing) });
 }
 
-/** Inserts Sheet layout (inside the person's click), waits for its export, and opens the window on it. */
+let customCard = null;
+function closeCustom() {
+  const card = customCard;
+  customCard = null;
+  return card?.close();
+}
+
+/**
+ * Custom… in the Sheet pill: a card with the usual sheets, the spacing, the edge margin and parts in holes. The sheet and the
+ * spacing start as they were last used here, the other two as in the settings; `start`: what the person had, when it is shown again.
+ */
+async function askCustom(what, title, start = null) {
+  await closeCustom();
+  const last = start ?? (await frcshaper.storage.get("custom").catch(() => null)) ?? {};
+  const sheets = sheetsNow();
+  const known = (id) => sheets.some((s) => s.id === id);
+  const number = (v, { min, max }, otherwise) => (typeof v === "number" && v >= min && v <= max ? v : otherwise);
+  const fields = [
+    {
+      id: "sheet", type: "pick", label: "Sheet",
+      options: sheets.map((s) => ({ id: s.id, label: L.sheetLabel(s, units) })),
+      value: known(last.sheet) ? last.sheet : known(settings.sheet) ? settings.sheet : sheets[0].id,
+    },
+    { id: "spacing", type: "number", unit: "mm", label: "Spacing", ...SPACING, value: number(last.spacing, SPACING, L.spacingOf(L.defaultSpacing(units)).mm) },
+    { id: "margin", type: "number", unit: "mm", label: "Edge margin", ...MARGIN, value: number(start?.margin, MARGIN, Number(settings.margin ?? 10)) },
+    { id: "partsInHoles", type: "switch", label: "Parts in holes", value: start?.partsInHoles ?? settings.partsInHoles !== false },
+  ];
+  let going = false;
+  const nest = async (v) => {
+    if (going) return;
+    const bad = fields.filter((f) => f.type === "number" && typeof v[f.id] !== "number").map((f) => f.label);
+    if (bad.length) return customCard?.update({ body: `${bad.join(" and ")} ${bad.length > 1 ? "are" : "is"} empty or out of range.` });
+    const sheet = sheets.find((s) => s.id === v.sheet);
+    if (!sheet) return;
+    going = true;
+    await closeCustom();
+    // (not waited for: the click is for the insert)
+    frcshaper.storage.set("custom", { sheet: v.sheet, spacing: v.spacing }).catch((e) => frcshaper.log("Nest: couldn't keep the custom sheet", why(e)));
+    const done = await insert({ ...what, sheet: { ...sheet, margin: v.margin, partsInHoles: v.partsInHoles }, spacingExpr: L.lengthExpr(v.spacing) });
+    if (done === false) await askCustom(what, title, v); // (nothing went in: what was filled in is still there)
+  };
+  customCard = await frcshaper.ui.card({
+    title,
+    fields,
+    buttons: [{ id: "nest", label: "Nest", key: "Enter", onClick: nest }],
+    onClose: () => (customCard = null),
+  });
+}
+
+/** Inserts Sheet layout (inside the person's click), waits for its export, and opens the window on it. false: nothing went in. */
 async function insert({ every, thickness, parts, sheet, spacingExpr }) {
   const zones = sheet.zones?.length ? sheet.zones : null;
   const partsInHoles = sheet.partsInHoles ?? settings.partsInHoles !== false;
@@ -232,8 +283,12 @@ async function insert({ every, thickness, parts, sheet, spacingExpr }) {
   const newer = !!zones || partsInHoles !== (settings.partsInHoles !== false);
   const refs = L.layoutRefs({ released: RELEASED, linked: String(settings.linkedRef ?? "").trim(), byName: SHEET_LAYOUT_NAME, zones: newer });
   if (!refs.length) {
-    await frcshaper.ui.note(`"${sheet.label}" has ${zones ? "no-go zones" : "its own Parts in holes"}, which need${zones ? "" : "s"} a newer Sheet layout than this Nest has.`);
-    return;
+    await frcshaper.ui.note(
+      zones
+        ? `"${sheet.label}" has no-go zones, which need a newer Sheet layout than this Nest has.`
+        : "Parts in holes other than in Nest's settings needs a newer Sheet layout than this Nest has. Change it in the settings instead.",
+    );
+    return false;
   }
   await frcshaper.nameStep("Nest");
   let feature = null, error = null;
@@ -260,7 +315,7 @@ async function insert({ every, thickness, parts, sheet, spacingExpr }) {
         ? "Close the open dialog or sketch in Onshape, then try again."
         : `Couldn't add Sheet layout: ${why(error)}. You can insert Sheet layout yourself and press ${KEY}.`,
     );
-    return;
+    return false;
   }
   featuresRead = null;
   const state = await waitForExport(feature, INSERT_WAIT);
@@ -710,6 +765,7 @@ async function downloadDxf() {
   });
   frcshaper.on("tab", (ctx) => {
     units = ctx.units;
+    closeCustom(); // (its parts are the other tab's)
     featuresRead = null;
     outlines.clear();
   });
