@@ -530,20 +530,6 @@ export function createWorld(manifest, opts = {}) {
     return { min, max, size: max.map((v, i) => v - min[i]) };
   };
   const card = (spec, kind) => {
-    const entry = {
-      id: newHandle("c"),
-      kind,
-      spec: clone({
-        ...spec,
-        buttons: undefined,
-        titleButtons: undefined,
-        onChange: undefined,
-        onClose: undefined,
-        tree: spec.tree?.map((r) => ({ ...r, buttons: (r.buttons ?? []).map(({ onClick: _, ...b }) => b) })),
-        drawing: spec.drawing ? { ...spec.drawing, onPick: undefined, onPickBox: undefined } : undefined,
-      }),
-      raw: spec,
-    };
     const data = (b) => ({
       id: b.id,
       label: b.label,
@@ -551,6 +537,21 @@ export function createWorld(manifest, opts = {}) {
       ...(b.key ? { key: b.key } : {}),
       ...(b.title ? { title: b.title } : {}),
     });
+    const entry = {
+      id: newHandle("c"),
+      kind,
+      spec: clone({
+        ...spec,
+        buttons: undefined,
+        titleButtons: undefined,
+        fields: spec.fields?.map((f) => (f.button ? { ...f, button: data(f.button) } : f)),
+        onChange: undefined,
+        onClose: undefined,
+        tree: spec.tree?.map((r) => ({ ...r, buttons: (r.buttons ?? []).map(({ onClick: _, ...b }) => b) })),
+        drawing: spec.drawing ? { ...spec.drawing, onPick: undefined, onPickBox: undefined } : undefined,
+      }),
+      raw: spec,
+    };
     entry.spec.buttons = (spec.buttons ?? []).map(data);
     entry.spec.titleButtons = (spec.titleButtons ?? []).map(data);
     return entry;
@@ -1573,13 +1574,14 @@ export function createWorld(manifest, opts = {}) {
         ? world.window
         : [...world.cards].reverse().find((c) => c.raw.title === title);
   /**
-   * Presses a button (or a title-bar button) on the open card with this title (the newest when several), or on the panel
+   * Presses a button (or a title-bar button, or one beside a field) on the open card with this title (the newest when several), or on the panel
    * (`"panel"`) or window (`"window"`). An off button (`disabled`) can't be pressed.
    */
   world.press = async (title, buttonId, values = {}) => {
     const entry = openOne(title);
     if (!entry) throw new Error(`No open ${title === "panel" || title === "window" ? title : `card "${title}"`}.`);
-    const button = [...(entry.raw.buttons ?? []), ...(entry.raw.titleButtons ?? [])].find((b) => b.id === buttonId);
+    const beside = (entry.raw.fields ?? []).flatMap((f) => f.button ?? []);
+    const button = [...(entry.raw.buttons ?? []), ...(entry.raw.titleButtons ?? []), ...beside].find((b) => b.id === buttonId);
     if (!button) throw new Error(`No button "${buttonId}".`);
     if (button.disabled) throw new Error(`The button "${buttonId}" is off.`);
     await asClick(() => button.onClick?.(fieldValues(entry.raw, values)));

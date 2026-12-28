@@ -32,7 +32,7 @@ export function createEditor({ api, start, read, write, saved }) {
   let zone = -1;
   let said = "";
   let use = null; // what to do with the sheet once it is saved (New… in the line): nest on it
-  let naming = false; // ✎ was pressed: a saved sheet's Name shows, in place of the list
+  let naming = false; // ✎ beside the list was pressed: a saved sheet's Name shows, in place of the list
   let saving = false;
   let removing = false; // Remove this sheet was pressed once
 
@@ -61,11 +61,24 @@ export function createEditor({ api, start, read, write, saved }) {
   /** In a titled box of the panel (FRCShaper 1.5.0; before it, they are just listed). */
   const inBox = (group, items) => items.map((x) => ({ ...x, group }));
 
+  /** Beside a saved sheet's name: its Name shows in place of the list, or the list again with the name as it was. */
+  const rename = (label, title) => ({
+    id: "rename",
+    label,
+    title,
+    onClick: (v) => {
+      take(v);
+      if (naming) draft.name = base.name;
+      naming = !naming;
+      return draw();
+    },
+  });
+
   function fields() {
     const out = [
       // (one name at a time: the list for a saved one, its Name for a new one or to rename it)
-      ...(naming || (use && was === null) ? [] : [pick("which", "Configuration", was === null ? NEW : `s${keys.indexOf(was)}`, { ...Object.fromEntries(Sheets.labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "New…" })]),
-      ...(naming || was === null ? [{ id: "name", type: "text", label: "Name", value: draft.name }] : []),
+      ...(naming || (use && was === null) ? [] : [{ ...pick("which", "Configuration", was === null ? NEW : `s${keys.indexOf(was)}`, { ...Object.fromEntries(Sheets.labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "New…" }), ...(was === null ? {} : { button: rename("✎", "Rename it") }) }]),
+      ...(naming || was === null ? [{ id: "name", type: "text", label: "Name", value: draft.name, ...(naming ? { button: rename("×", "Don't rename it") } : {}) }] : []),
       { id: "set", type: "text", label: "Shared file (optional)", value: draft.set },
       ...inBox("Sheet", [
         mm("width", "Width", draft.width, Sheets.SIDE),
@@ -174,24 +187,12 @@ export function createEditor({ api, start, read, write, saved }) {
     },
     { id: "drawing", group: ZONES_BOX, label: "From a drawing…", disabled: draft.zones.length >= Sheets.MAX_ZONES, onClick: (v) => fromDrawing(v) },
   ];
-  const titleButtons = () => [
-    {
-      id: "rename",
-      label: "✎",
-      title: naming ? "Don't rename it" : "Rename this one",
-      disabled: was === null,
-      onClick: (v) => {
-        take(v);
-        if (naming) draft.name = base.name; // (✎ again: not renamed after all)
-        naming = !naming;
-        return draw();
-      },
-    },
+  const titleButtons = [
     { id: "open", label: "⇧", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
     { id: "files", label: "⚙", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() },
   ];
 
-  const spec = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons: titleButtons(), onChange: change, onClose: () => (panel = use = null) });
+  const spec = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => (panel = use = null) });
   /** All of it: other fields, or other values in them. */
   const draw = () => panel?.update(spec());
   /** All but the fields: the person may be typing in one. */

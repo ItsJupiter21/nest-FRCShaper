@@ -15061,12 +15061,23 @@ px (96 to the inch)?" };
     const mm2 = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
     const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
     const inBox = (group, items) => items.map((x) => ({ ...x, group }));
+    const rename = (label, title) => ({
+      id: "rename",
+      label,
+      title,
+      onClick: (v) => {
+        take(v);
+        if (naming) draft.name = base.name;
+        naming = !naming;
+        return draw();
+      }
+    });
     function fields() {
       const out = [
         // (one name at a time: the list for a saved one, its Name for a new one or to rename it)
-        ...naming || use && was === null ? [] : [pick("which", "Configuration", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])), [NEW]: "\
-New\u2026" })],
-        ...naming || was === null ? [{ id: "name", type: "text", label: "Name", value: draft.name }] : [],
+        ...naming || use && was === null ? [] : [{ ...pick("which", "Configuration", was === null ? NEW : `s${keys2.indexOf(was)}`, { ...Object.fromEntries(labelsOf(sheets).map((n, i) => [`s${i}`, n])),
+        [NEW]: "New\u2026" }), ...was === null ? {} : { button: rename("\u270E", "Rename it") } }],
+        ...naming || was === null ? [{ id: "name", type: "text", label: "Name", value: draft.name, ...naming ? { button: rename("\xD7", "Don't rename it") } : {} }] : [],
         { id: "set", type: "text", label: "Shared file (optional)", value: draft.set },
         ...inBox("Sheet", [
           mm2("width", "Width", draft.width, SIDE),
@@ -15171,23 +15182,11 @@ New\u2026" })],
       },
       { id: "drawing", group: ZONES_BOX, label: "From a drawing\u2026", disabled: draft.zones.length >= MAX_ZONES, onClick: (v) => fromDrawing(v) }
     ];
-    const titleButtons = () => [
-      {
-        id: "rename",
-        label: "\u270E",
-        title: naming ? "Don't rename it" : "Rename this one",
-        disabled: was === null,
-        onClick: (v) => {
-          take(v);
-          if (naming) draft.name = base.name;
-          naming = !naming;
-          return draw();
-        }
-      },
+    const titleButtons = [
       { id: "open", label: "\u21E7", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
       { id: "files", label: "\u2699", title: "Download or remove saved sheets in Nest's settings", onClick: () => api.settings.open() }
     ];
-    const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons: titleButtons(), onChange: change, onClose: () => panel = use = null });
+    const spec2 = () => ({ title: "Saved sheets", body: body(), drawing: drawing(), fields: fields(), buttons: buttons(), titleButtons, onChange: change, onClose: () => panel = use = null });
     const draw = () => panel?.update(spec2());
     const redraw = () => panel?.update({ body: body(), drawing: drawing(), buttons: buttons() });
     function take(v) {

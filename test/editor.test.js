@@ -57,6 +57,7 @@ test("one name at a time: a saved sheet's is in the list; ✎ shows its Name to 
   assert.deepEqual(names(), ["which", "name"]); // a new one: the list says New…
   await world.press("panel", "save", { name: "PC" });
   assert.deepEqual(names(), ["which"]);
+  assert.equal(field(world, "which").button.label, "✎"); // beside the name
   await world.press("panel", "rename");
   assert.deepEqual(names(), ["name"]);
   await world.press("panel", "rename", { name: "Wrong" });
