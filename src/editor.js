@@ -19,9 +19,27 @@ export function createEditor({ api, read, write, saved }) {
   let broken = [];
   let was = null; // the saved sheet being changed; null for a new one
   let draft = structuredClone(FRESH);
+  let base = structuredClone(FRESH); // the draft as it was saved (or a new one, as it starts)
+  const kept = new Map(); // unsaved changes to the sheets not shown: the saved sheet's name (null: the new one) → { draft, base, zone }
   let zone = -1;
   let said = "";
   let saving = false;
+
+  const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
+  /** Puts away what isn't saved of the sheet shown, for when it is chosen again. */
+  const putAway = () => (unsaved() ? kept.set(was, { draft, base, zone }) : kept.delete(was));
+  function show(name) {
+    const sheet = sheets.find((s) => s.name === name);
+    was = sheet ? sheet.name : null;
+    const mine = kept.get(was);
+    if (mine) ({ draft, base, zone } = mine);
+    else {
+      draft = structuredClone(sheet ?? FRESH);
+      base = structuredClone(draft);
+      zone = draft.zones.length ? 0 : -1;
+    }
+    said = mine ? "Your changes to this one aren't saved yet." : "";
+  }
 
   const mm = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
   const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
@@ -104,8 +122,15 @@ export function createEditor({ api, read, write, saved }) {
       disabled: was === null,
       onClick: (v) => {
         take(v);
+        if (kept.has(null)) {
+          said = "Save your new sheet first (it's in the Sheet list).";
+          return redraw();
+        }
+        const copy = structuredClone(draft);
+        putAway();
         was = null;
-        draft.name = `${draft.name} copy`;
+        base = structuredClone(FRESH);
+        draft = { ...copy, name: `${copy.name} copy` };
         said = "A copy: change it, then Save.";
         return draw();
       },
@@ -169,12 +194,20 @@ export function createEditor({ api, read, write, saved }) {
 
   /** Shows a saved sheet (null: a new one). */
   async function choose(name) {
+    putAway();
     await load();
-    const sheet = sheets.find((s) => s.name === name);
-    was = sheet ? sheet.name : null;
-    draft = structuredClone(sheet ?? FRESH);
-    zone = draft.zones.length ? 0 : -1;
+    show(name);
     return draw();
+  }
+
+  /** After a load: what is being changed stays; a sheet shown as it was saved is shown as it is now. */
+  function refresh() {
+    if (was === null) return;
+    if (!names.includes(was)) {
+      // (removed on the settings page: what is shown can be saved again, as a new one)
+      if (unsaved() && !kept.has(null)) [was, base] = [null, structuredClone(FRESH)];
+      else show(null);
+    } else if (!unsaved()) show(was);
   }
 
   let sheets = [];
@@ -198,8 +231,10 @@ export function createEditor({ api, read, write, saved }) {
       if (put.problem) said = put.problem;
       else {
         await write(put.items);
+        kept.delete(was);
         was = put.sheet.name;
         draft = structuredClone(put.sheet);
+        base = structuredClone(draft);
         await load();
         said = `Saved. "${was}" is in the Sheet choices now.`;
         await saved(was);
@@ -216,21 +251,16 @@ export function createEditor({ api, read, write, saved }) {
     async open() {
       said = "";
       await load();
-      // (what was being changed stays; the first time, the first sheet)
-      if (was !== null && !names.includes(was)) was = null;
+      refresh();
       if (panel) return draw();
-      if (was === null && !draft.name && names.length) {
-        was = names[0];
-        draft = structuredClone(sheets[0]);
-        zone = draft.zones.length ? 0 : -1;
-      }
+      if (was === null && !unsaved() && names.length) show(names[0]);
       panel = await api.ui.panel(spec());
     },
     /** The saved sheets changed on FRCShaper's settings page. */
     async changed() {
       if (!panel) return;
       await load();
-      if (was !== null && !names.includes(was)) was = null; // (removed there: what is shown can be saved again)
+      refresh();
       return draw();
     },
   };

@@ -79,6 +79,48 @@ test("rename, duplicate, remove a zone; a taken name is refused", async () => {
   assert.equal(world.settingsOpened, 1);
 });
 
+test("changes that aren't saved wait: over another sheet chosen, and over the panel closed", async () => {
+  const world = await editor();
+  await world.press("panel", "add"); // a new one, without a name yet
+  await world.close("panel");
+  await upload(world, [PC, PLAIN]);
+  await world.press("window", "sheets");
+  assert.equal(field(world, "which").value, "new");
+  assert.equal(field(world, "depth").value, 100);
+  await world.type("panel", { which: "s0" });
+  await world.type("panel", { depth: 250 });
+  await world.type("panel", { which: "s1" });
+  assert.equal(field(world, "name").value, "Offcut");
+  await world.type("panel", { which: "s0" });
+  assert.equal(field(world, "depth").value, 250);
+  assert.match(world.panel.raw.body, /aren't saved yet/);
+  await world.press("panel", "copy");
+  assert.match(world.panel.raw.body, /Save your new sheet first/);
+  await world.type("panel", { which: "new" });
+  assert.equal(field(world, "depth").value, 100);
+  assert.deepEqual(world.storage.sheets, [PC, PLAIN]);
+});
+
+test("the settings page changes or removes the sheet shown: shown as it is now; removed, a new one", async () => {
+  const world = await editor();
+  await upload(world, [PC]);
+  await world.type("panel", { which: "s0" });
+  await upload(world, [{ ...PC, width: 1500 }]);
+  assert.equal(field(world, "width").value, 1500);
+  await upload(world, []);
+  assert.deepEqual([field(world, "which").value, field(world, "name").value], ["new", ""]);
+});
+
+test("a sheet changed in another tab goes in with its zones as they are now", async () => {
+  const world = await loadNest({ exportText: "" });
+  await upload(world, [PC]);
+  await world.setSettings({ linkedRef: "My sheet layout" });
+  await world.select(["hf1"]);
+  world.storage.sheets = [{ ...PC, zones: [{ ...PC.zones[0], depth: 300 }] }]; // (no on("settings") here)
+  await world.clickLine("nest", { sheet: "saved:PC sheet" });
+  assert.equal(inserted(world)[0].params.zones[0].zoneDepth, "300 mm");
+});
+
 test("an uploaded file that isn't right is told and not offered; the right ones are, and nothing stored is changed", async () => {
   const world = await loadNest();
   const items = [{ ...PC, width: 5 }, PLAIN];

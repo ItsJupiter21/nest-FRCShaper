@@ -13437,9 +13437,25 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
     let broken = [];
     let was = null;
     let draft = structuredClone(FRESH);
+    let base = structuredClone(FRESH);
+    const kept = /* @__PURE__ */ new Map();
     let zone = -1;
     let said = "";
     let saving = false;
+    const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
+    const putAway = () => unsaved() ? kept.set(was, { draft, base, zone }) : kept.delete(was);
+    function show2(name) {
+      const sheet = sheets.find((s) => s.name === name);
+      was = sheet ? sheet.name : null;
+      const mine = kept.get(was);
+      if (mine) ({ draft, base, zone } = mine);
+      else {
+        draft = structuredClone(sheet ?? FRESH);
+        base = structuredClone(draft);
+        zone = draft.zones.length ? 0 : -1;
+      }
+      said = mine ? "Your changes to this one aren't saved yet." : "";
+    }
     const mm2 = (id, label, value, range) => ({ id, type: "number", label, unit: "mm", value, ...range });
     const pick = (id, label, value, choices) => ({ id, type: "pick", label, value, options: Object.entries(choices).map(([k, v]) => ({ id: k, label: v })) });
     function fields() {
@@ -13516,8 +13532,15 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         disabled: was === null,
         onClick: (v) => {
           take(v);
+          if (kept.has(null)) {
+            said = "Save your new sheet first (it's in the Sheet list).";
+            return redraw();
+          }
+          const copy = structuredClone(draft);
+          putAway();
           was = null;
-          draft.name = `${draft.name} copy`;
+          base = structuredClone(FRESH);
+          draft = { ...copy, name: `${copy.name} copy` };
           said = "A copy: change it, then Save.";
           return draw();
         }
@@ -13572,12 +13595,17 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       return other ? draw() : redraw();
     }
     async function choose(name) {
+      putAway();
       await load();
-      const sheet = sheets.find((s) => s.name === name);
-      was = sheet ? sheet.name : null;
-      draft = structuredClone(sheet ?? FRESH);
-      zone = draft.zones.length ? 0 : -1;
+      show2(name);
       return draw();
+    }
+    function refresh() {
+      if (was === null) return;
+      if (!names.includes(was)) {
+        if (unsaved() && !kept.has(null)) [was, base] = [null, structuredClone(FRESH)];
+        else show2(null);
+      } else if (!unsaved()) show2(was);
     }
     let sheets = [];
     async function load() {
@@ -13598,8 +13626,10 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
         if (put.problem) said = put.problem;
         else {
           await write(put.items);
+          kept.delete(was);
           was = put.sheet.name;
           draft = structuredClone(put.sheet);
+          base = structuredClone(draft);
           await load();
           said = `Saved. "${was}" is in the Sheet choices now.`;
           await saved(was);
@@ -13615,20 +13645,16 @@ NtLWJpbmRnZW4HMC4yLjEzMACdAQ90YXJnZXRfZmVhdHVyZXMJKwtidWxrLW1lbW9yeSsPYnVsay1tZW
       async open() {
         said = "";
         await load();
-        if (was !== null && !names.includes(was)) was = null;
+        refresh();
         if (panel) return draw();
-        if (was === null && !draft.name && names.length) {
-          was = names[0];
-          draft = structuredClone(sheets[0]);
-          zone = draft.zones.length ? 0 : -1;
-        }
+        if (was === null && !unsaved() && names.length) show2(names[0]);
         panel = await api.ui.panel(spec2());
       },
       /** The saved sheets changed on FRCShaper's settings page. */
       async changed() {
         if (!panel) return;
         await load();
-        if (was !== null && !names.includes(was)) was = null;
+        refresh();
         return draw();
       }
     };
@@ -28356,6 +28382,7 @@ ENDTAB"];
       await frcshaper.ui.note(result2.why.replace(/^\w/, (c) => c.toUpperCase()) + (/[.!]$/.test(result2.why) ? "" : "."));
       return;
     }
+    await loadSheets();
     const sheets = sheetsNow();
     const sheet = sheets.find((s) => s.id === values.sheet);
     if (!sheet) {

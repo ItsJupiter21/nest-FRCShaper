@@ -212,6 +212,7 @@ async function runLine(selection, values) {
     await frcshaper.ui.note(result.why.replace(/^\w/, (c) => c.toUpperCase()) + (/[.!]$/.test(result.why) ? "" : "."));
     return;
   }
+  await loadSheets(); // (another tab may have changed one: its zones as they are now)
   const sheets = sheetsNow();
   const sheet = sheets.find((s) => s.id === values.sheet);
   if (!sheet) {
