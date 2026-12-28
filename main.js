@@ -29985,11 +29985,13 @@ ENDTAB"];
   // src/main.js
   var KEY = keys.find((k) => k.id === "nest").default;
   var sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
-  var SHEET_LAYOUT_REF = sheetLayoutRef("d138e20c9f0faae49cf18c91");
+  var SHEET_LAYOUT_REF = sheetLayoutRef("7e02d774cac3725d376d13a8");
+  var SHEET_LAYOUT_V35 = sheetLayoutRef("d138e20c9f0faae49cf18c91");
   var SHEET_LAYOUT_OLDER = [sheetLayoutRef("250ce61dd52d8d20a03ae2b0"), sheetLayoutRef("7f27235ec38971792cdf279d")];
   var SHEET_LAYOUT_NAME = "Sheet layout";
   var RELEASED = [
-    { ref: SHEET_LAYOUT_REF, zones: "rows" },
+    { ref: SHEET_LAYOUT_REF, zones: "text" },
+    { ref: SHEET_LAYOUT_V35, zones: "rows" },
     ...SHEET_LAYOUT_OLDER.map((ref) => ({ ref, zones: false }))
   ];
   var INSERT_WAIT = 3e4;

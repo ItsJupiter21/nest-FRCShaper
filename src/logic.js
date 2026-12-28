@@ -71,7 +71,7 @@ export const count = (n) => Math.round(n).toLocaleString("en-US");
 
 /**
  * The references to try for Sheet layout. `released`: Nest's own, newest first, each { ref, zones: false for one from before no-go
- * zones and parts in holes, "rows" for V35's list, "text" for JSON }. `linked`: the person's own copy (Settings), used alone. `byName`: the toolbar's, whichever version that is. With
+ * zones and parts in holes, "rows" for V35's list, "text" for JSON }. `linked`: the person's own copy (Settings), used alone (V35's list: V36 takes it too). `byName`: the toolbar's, whichever version that is. With
  * `zones` wanted, only those that have them: another would lay parts on them.
  */
 export function layoutRefs({ released, linked, byName, zones }) {

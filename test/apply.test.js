@@ -5,7 +5,7 @@ import { worldsOf, pressWindow, body, buttons, input, output, section, until, sh
 
 const loadNest = worldsOf(afterEach);
 const sheetLayouts = (world) => world.features.filter((f) => f.type === "sheetLayout");
-const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::vd138e20c9f0faae49cf18c91::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
+const SHEET_LAYOUT_REF = `dc45956bd159c37926df1355b::v7e02d774cac3725d376d13a8::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
 const SAMPLE_COPIES = JSON.parse(SAMPLE).parts.reduce((n, p) => n + p.copies, 0);
 
 test("Enter on the line inserts Sheet layout (one Ctrl+Z, named Nest), opens Nest, and Apply writes the layout", { timeout: 90_000 }, async () => {

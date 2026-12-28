@@ -22,17 +22,19 @@ const KEY = keys.find((k) => k.id === "nest").default;
 
 /**
  * Sheet layout in Nest's public document: its document, version and Feature Studio (nest-pack's featurescript/README.md and
- * fsrun-imports.json). The microversion has to be there, but any 24 hex digits do (the docs' Part Studio page). V35 is the
- * newest (2026-12-28: no-go zones, parts in holes and common-line cutting); V32 and V24 are for a document that has loaded one
- * of those and refuses V35.
+ * fsrun-imports.json). The microversion has to be there, but any 24 hex digits do (the docs' Part Studio page). V36 is the
+ * newest (2026-12-28: the no-go zones as JSON text), V35 has them as a list, with parts in holes and common-line cutting too;
+ * those and V32 and V24 are for a document that has loaded one of them and refuses V36.
  */
 const sheetLayoutRef = (version) => `dc45956bd159c37926df1355b::v${version}::e8a49a6a50e89a4b2bb7633dc::m${"0".repeat(24)}#sheetLayout`;
-export const SHEET_LAYOUT_REF = sheetLayoutRef("d138e20c9f0faae49cf18c91");
+export const SHEET_LAYOUT_REF = sheetLayoutRef("7e02d774cac3725d376d13a8");
+const SHEET_LAYOUT_V35 = sheetLayoutRef("d138e20c9f0faae49cf18c91");
 export const SHEET_LAYOUT_OLDER = [sheetLayoutRef("250ce61dd52d8d20a03ae2b0"), sheetLayoutRef("7f27235ec38971792cdf279d")];
 export const SHEET_LAYOUT_NAME = "Sheet layout";
 /** Newest first. `zones`: how it takes no-go zones (logic.js layoutRefs); if it does, it has Parts in holes and Common-line cutting too. */
 const RELEASED = [
-  { ref: SHEET_LAYOUT_REF, zones: "rows" },
+  { ref: SHEET_LAYOUT_REF, zones: "text" },
+  { ref: SHEET_LAYOUT_V35, zones: "rows" },
   ...SHEET_LAYOUT_OLDER.map((ref) => ({ ref, zones: false })),
 ];
 

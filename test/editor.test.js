@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { worldsOf, withPlates, pressWindow, buttons, until } from "./nest-world.js";
 
 const loadNest = worldsOf(afterEach);
-/** The newest Sheet layout: the one with no-go zones. */
+/** The Sheet layouts with no-go zones: V36 takes them as JSON, V35 as rows. */
+const V36 = "7e02d774cac3725d376d13a8";
 const V35 = "d138e20c9f0faae49cf18c91";
 const PC = { format: "nest-sheet 1", name: "PC sheet", width: 1000, height: 600, zones: [{ kind: "strip", side: "right", depth: 200 }] };
 const PLAIN = { format: "nest-sheet 1", name: "Offcut", width: 700, height: 500, zones: [] };
@@ -182,24 +183,30 @@ test("a saved sheet without zones goes in as before; one that is gone puts nothi
   assert.equal(inserted(world).length, 1);
 });
 
-test("a sheet with zones goes into the newest Sheet layout as rows, never into one from before them", async () => {
-  let world = await loadNest({ exportText: "", refuse: (ref) => ref.includes(V35) });
-  await upload(world, [PC]);
-  await world.select(["hf1"]);
-  await world.clickLine("nest", { sheet: "saved:PC sheet" });
-  assert.equal(world.refs.length, 1); // not the older versions, nor the toolbar's
+test("a sheet with zones goes into V36 as JSON, into V35 as rows when V36 is refused, never into one from before them", async () => {
+  const ROWS = [{ zoneKind: "STRIP", zoneSide: "RIGHT", zoneDepth: "200 mm" }];
+  const nested = async (refuse, more = {}, linkedRef = "") => {
+    const world = await loadNest({ exportText: "", refuse });
+    await upload(world, [{ ...PC, ...more }]);
+    await world.setSettings({ linkedRef });
+    await world.select(["hf1"]);
+    await world.clickLine("nest", { sheet: "saved:PC sheet" });
+    return world;
+  };
+  const params = (world) => inserted(world)[0].params;
+  let world = await nested(() => false);
+  assert.deepEqual([world.refs.length, world.refs[0].includes(V36), "zones" in params(world)], [1, true, false]);
+  assert.deepEqual(JSON.parse(params(world).noGoZones), PC.zones);
+  world = await nested((ref) => ref.includes(V36));
+  assert.deepEqual([world.refs.length, world.refs[1].includes(V35), "noGoZones" in params(world)], [2, true, false]);
+  assert.deepEqual(params(world).zones, ROWS);
+  world = await nested(() => true);
+  assert.equal(world.refs.length, 2); // not the older versions, nor the toolbar's
   assert.equal(inserted(world).length, 0);
   assert.match(world.notes.at(-1), /Couldn't add Sheet layout/);
-  world = await loadNest({ exportText: "" });
-  await upload(world, [PC]);
-  await world.select(["hf1"]);
-  await world.clickLine("nest", { sheet: "saved:PC sheet" });
-  await upload(world, [{ ...PC, partsInHoles: false }]);
-  await world.setSettings({ linkedRef: "My sheet layout" });
-  await world.clickLine("nest", { sheet: "saved:PC sheet" });
-  assert.deepEqual(world.refs.map((ref) => ref.includes(V35)), [true, false]);
-  for (const f of inserted(world)) assert.deepEqual(f.params.zones, [{ zoneKind: "STRIP", zoneSide: "RIGHT", zoneDepth: "200 mm" }]);
-  assert.deepEqual(inserted(world).map((f) => f.params.partsInHoles), [true, false]);
+  // (the person's own copy may be of either: V36 still takes the rows)
+  world = await nested(() => false, { partsInHoles: false }, "My sheet layout");
+  assert.deepEqual([world.refs, params(world).zones, params(world).partsInHoles], [["My sheet layout"], ROWS, false]);
 });
 
 test("Sheet layout went in but exports no zones: nothing is packed", async () => {
@@ -294,7 +301,7 @@ test("a set in one uploaded file: PC and Wood are each a choice, and go in with 
   const options = (await pill(world)).options.slice(0, 2);
   assert.deepEqual(options.map((o) => o.label), ["PC", "Wood"]);
   for (const o of options) await world.clickLine("nest", { sheet: o.id });
-  const got = inserted(world).map((f) => [f.params.width, f.params.zones?.length]);
+  const got = inserted(world).map((f) => [f.params.width, f.params.noGoZones && JSON.parse(f.params.noGoZones).length]);
   assert.deepEqual(got, [["1000 mm", 1], ["1200 mm", undefined]]);
 });
 
