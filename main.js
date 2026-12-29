@@ -1,4 +1,4 @@
-// Nest: an FRCShaper mod. Built by build.mjs from src/ (the sources, for review) and nest-pack 0.10.0
+// Nest: an FRCShaper mod. Built by build.mjs from src/ (the sources, for review) and nest-pack 0.11.0
 // (https://github.com/ItsJupiter21/nest-pack, MIT; its engine sparrow MIT, jagua-rs MPL-2.0: see THIRD-PARTY.md),
 // bundled with esbuild, not minified. The long string is the engine's WebAssembly, as nest-pack ships it (base64).
 
@@ -3558,6 +3558,18 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
     }
   });
 
+  // node_modules/nest-pack/src/reduce.js
+  var ClipType2, JoinType2, EndType2, ARC;
+  var init_reduce = __esm({
+    "node_modules/nest-pack/src/reduce.js"() {
+      init_clipper();
+      init_format();
+      init_zones();
+      ({ ClipType: ClipType2, JoinType: JoinType2, EndType: EndType2 } = ClipperLib);
+      ARC = 1e-4 * S;
+    }
+  });
+
   // node_modules/nest-pack/src/check.js
   var TAU;
   var init_check = __esm({
@@ -3565,6 +3577,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       init_commonline();
       init_format();
       init_zones();
+      init_reduce();
       init_turn();
       init_clipper();
       TAU = 2 * Math.PI;
@@ -13987,7 +14000,7 @@ oesn't say" };
   function reverseLoop(pieces2) {
     return pieces2.slice().reverse().map(reversePiece);
   }
-  function boxOf(pieces2) {
+  function boxOf2(pieces2) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of pieces2) {
       const b = pieceBox(p);
@@ -14109,7 +14122,7 @@ oesn't say" };
       const outline = l.area > 0 ? l.pieces : reverseLoop(l.pieces);
       const holeLoops = (holesOf.get(i) ?? []).map((j) => loops[j]);
       const holes = holeLoops.map((h) => h.area < 0 ? h.pieces : reverseLoop(h.pieces));
-      const box2 = boxOf(outline);
+      const box2 = boxOf2(outline);
       const move = translate(-box2.x0, -box2.y0);
       const o = outline.map((p) => transformPiece(p, move));
       const hs = holes.map((h) => h.map((p) => transformPiece(p, move)));
@@ -20987,6 +21000,18 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           return Math.min(diff, 360 - diff) < 1e-6;
         });
       }
+      function loopPolygon2(list, { tol = DENSE2, keepArcs = false, hole = false } = {}) {
+        const entries = readEntries2(list);
+        if (typeof entries === "string") throw new Error(entries);
+        let pieces22;
+        try {
+          pieces22 = piecesOf2(entries);
+          if (trueArea2(pieces22) > 0 === hole) pieces22 = piecesOf2(reverseEntries2(entries));
+        } catch (message) {
+          throw typeof message === "string" ? new Error(message) : message;
+        }
+        return flattenPieces2(pieces22, tol, keepArcs);
+      }
       var norm22 = (a) => (a % 360 + 360) % 360;
       var isTall2 = (data) => data.settings.sheet.height > data.settings.sheet.width;
       var turnPoint2 = (x, y, W2) => [y, W2 - x];
@@ -21040,7 +21065,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }));
       }
       var S2 = 1e5;
-      var { ClipType: ClipType2, PolyType: PolyType2, PolyFillType: PolyFillType2, JoinType: JoinType2, EndType: EndType2 } = ClipperLib2;
+      var { ClipType: ClipType3, PolyType: PolyType2, PolyFillType: PolyFillType2, JoinType: JoinType3, EndType: EndType3 } = ClipperLib2;
       var toC2 = (pts) => pts.map((p) => ({ X: Math.round(p.x * S2), Y: Math.round(p.y * S2) }));
       var rect2 = (x0, y0, x1, y1) => toC2([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
       var NON_ZERO2 = PolyFillType2.pftNonZero;
@@ -21061,18 +21086,18 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         let all2 = [];
         for (const z of zonesOn2(data, sheet)) {
           const loops = partLoops2(z, "coarse");
-          const own2 = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
+          const own2 = clip2(ClipType3.ctUnion, [loops.outline, ...loops.holes].map(toC2));
           const grown = new ClipperLib2.Paths();
           if (by > 0) {
             const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
-            o.AddPaths(own2, JoinType2.jtMiter, EndType2.etClosedPolygon);
+            o.AddPaths(own2, JoinType3.jtMiter, EndType3.etClosedPolygon);
             o.Execute(grown, by * S2);
           }
           all2 = all2.concat(by > 0 ? grown : own2);
         }
-        return all2.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all2), [rect2(...box2)]) : [];
+        return all2.length ? clip2(ClipType3.ctIntersection, clip2(ClipType3.ctUnion, all2), [rect2(...box2)]) : [];
       }
-      var areaOf = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S2 * S2);
+      var areaOf2 = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S2 * S2);
       var areas = /* @__PURE__ */ new WeakMap();
       function zoneArea2(data, sheet, right) {
         if (!data.settings.keepOut?.length) return 0;
@@ -21081,10 +21106,10 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         if (end <= margin) return 0;
         const key = `${Math.min(sheet, sameFrom2(data))} ${end}`;
         if (!areas.has(data.settings)) areas.set(data.settings, /* @__PURE__ */ new Map());
-        const known = areas.get(data.settings);
-        if (known.size > 500) known.clear();
-        if (!known.has(key)) known.set(key, areaOf(region2(data, sheet, 0, [margin, margin, end, height - margin])));
-        return known.get(key);
+        const known2 = areas.get(data.settings);
+        if (known2.size > 500) known2.clear();
+        if (!known2.has(key)) known2.set(key, areaOf2(region2(data, sheet, 0, [margin, margin, end, height - margin])));
+        return known2.get(key);
       }
       function engineZones(data, by, reach, tile) {
         if (!data.settings.keepOut?.length) return [];
@@ -21092,8 +21117,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const m = margin - reach + GAP;
         const of = (sheet) => {
           const all2 = region2(data, sheet, by, [m, m, width - m, height - m]);
-          const inside22 = all2.length ? clip2(ClipType2.ctIntersection, all2, [rect2(margin, margin, width - margin, height - margin)]) : [];
-          return { pieces: simplePieces(all2, tile), area: areaOf(inside22) };
+          const inside22 = all2.length ? clip2(ClipType3.ctIntersection, all2, [rect2(margin, margin, width - margin, height - margin)]) : [];
+          return { pieces: simplePieces(all2, tile), area: areaOf2(inside22) };
         };
         const from = sameFrom2(data), out = [];
         for (let s = 0; s < from; s++) out.push({ sheet: s, ...of(s) });
@@ -21106,7 +21131,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const walk = (some, depth) => {
           for (const { outer, holes } of withHoles(some)) {
             if (Math.abs(ClipperLib2.Clipper.Area(outer)) < 0.01 * S2 * S2) continue;
-            const b = boxOf2(outer), w = b.x1 - b.x0, h = b.y1 - b.y0;
+            const b = boxOf3(outer), w = b.x1 - b.x0, h = b.y1 - b.y0;
             const big = Math.max(w, h) > tile * S2;
             if (!holes.length && !big || depth > 24) {
               if (holes.length) throw new Error("nest-pack: a no-go zone has too many holes");
@@ -21114,10 +21139,10 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
               continue;
             }
             const along = w >= h ? "X" : "Y";
-            const hole = holes[0] && boxOf2(holes[0]);
+            const hole = holes[0] && boxOf3(holes[0]);
             const at2 = big ? along === "X" ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2 : along === "X" ? (hole.x0 + hole.x1) / 2 : (hole.y0 + hole.y1) / 2;
             const half = GAP / 2 * S2, all2 = [outer, ...holes];
-            const side = (x0, y0, x1, y1) => clip2(ClipType2.ctIntersection, all2, [[{ X: x0, Y: y0 }, { X: x1, Y: y0 }, { X: x1, Y: y1 }, { X: x0, Y: y1 }].map((p) => ({ X: Math.round(p.X), Y: Math.round(
+            const side = (x0, y0, x1, y1) => clip2(ClipType3.ctIntersection, all2, [[{ X: x0, Y: y0 }, { X: x1, Y: y0 }, { X: x1, Y: y1 }, { X: x0, Y: y1 }].map((p) => ({ X: Math.round(p.X), Y: Math.round(
             p.Y) }))]);
             if (along === "X") {
               walk(side(b.x0 - S2, b.y0 - S2, at2 - half, b.y1 + S2), depth + 1);
@@ -21131,7 +21156,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         walk(paths, 0);
         return out;
       }
-      var boxOf2 = (path) => {
+      var boxOf3 = (path) => {
         const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
         for (const p of path) {
           b.x0 = Math.min(b.x0, p.X);
@@ -21145,7 +21170,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         if (!paths.length) return [];
         const c = new ClipperLib2.Clipper(), tree = new ClipperLib2.PolyTree();
         c.AddPaths(paths, PolyType2.ptSubject, true);
-        c.Execute(ClipType2.ctUnion, tree, NON_ZERO2, NON_ZERO2);
+        c.Execute(ClipType3.ctUnion, tree, NON_ZERO2, NON_ZERO2);
         const out = [];
         const visit = (node) => {
           for (const child of node.Childs()) {
@@ -21666,6 +21691,91 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
           return { layout: Array.isArray(layout) ? out : { ...layout, placements: out }, moves, saved, total, done };
         }
       }
+      var { ClipType: ClipType22, JoinType: JoinType22, EndType: EndType22 } = ClipperLib2;
+      var LEAST = 1e-3;
+      var SLIVER = 0.01;
+      var CURVE = 1e-3;
+      var ARC2 = 1e-4 * S2;
+      function everywhere(zone, maxSheets) {
+        if (zone.sheet === void 0) return true;
+        const sheets = new Set([zone.sheet].flat());
+        return !!maxSheets && maxSheets <= sheets.size && Array.from({ length: maxSheets }, (_, s) => s).every((s) => sheets.has(s));
+      }
+      function reachOf(zone, distance) {
+        const loops = [loopPolygon2(zone.outline, { tol: CURVE }), ...(zone.holes || []).map((h) => loopPolygon2(h, { tol: CURVE, hole: true }))];
+        const own2 = clip2(ClipType22.ctUnion, loops.map(toC2));
+        if (!(distance > 0)) return own2;
+        const offset2 = new ClipperLib2.ClipperOffset(2, ARC2), out = new ClipperLib2.Paths();
+        offset2.AddPaths(own2, JoinType22.jtRound, EndType22.etClosedPolygon);
+        offset2.Execute(out, distance * S2);
+        return out;
+      }
+      var known = /* @__PURE__ */ new WeakMap();
+      function reduction(settings2) {
+        if (!settings2.keepOut?.length) return null;
+        if (!known.has(settings2)) known.set(settings2, workOut(settings2));
+        return known.get(settings2);
+      }
+      function workOut({ sheet: { width, height, margin }, distance, keepOut, maxSheets }) {
+        const reach = new Map(keepOut.map((z) => [z, reachOf(z, distance)]));
+        const taken = keepOut.filter((z) => everywhere(z, maxSheets)).flatMap((z) => reach.get(z));
+        const inside22 = [rect2(margin, margin, width - margin, height - margin)];
+        const free = (taken.length ? clip2(ClipType22.ctDifference, inside22, clip2(ClipType22.ctUnion, taken)) : inside22).filter((p) => areaOf2([p]) > SLIVER);
+        if (!free.length) return null;
+        const b = boxOf3(free.flat());
+        let x0 = Math.ceil(b.x0 / S2 * 1e3 - 1e-6) / 1e3, y0 = Math.ceil(b.y0 / S2 * 1e3 - 1e-6) / 1e3, x1 = b.x1 / S2, y1 = b.y1 / S2;
+        if (x0 - margin < LEAST) x0 = margin;
+        if (y0 - margin < LEAST) y0 = margin;
+        if (width - margin - x1 < LEAST) x1 = width - margin;
+        if (height - margin - y1 < LEAST) y1 = height - margin;
+        const box2 = [rect2(x0, y0, x1, y1)];
+        const left = keepOut.filter((z) => areaOf2(clip2(ClipType22.ctIntersection, reach.get(z), box2)) > SLIVER);
+        const cut3 = x0 > margin || y0 > margin || x1 < width - margin || y1 < height - margin;
+        if (!cut3 && left.length === keepOut.length) return null;
+        return { x: x0 - margin, y: y0 - margin, width: cut3 ? x1 - x0 + 2 * margin : width, height: cut3 ? y1 - y0 + 2 * margin : height, keepOut: left };
+      }
+      var round2 = (v) => Math.round(v * 1e6) / 1e6;
+      var moveLoop = (loop, dx, dy) => loop.map((v, i) => {
+        if (i % 3 === 0) return v + dx;
+        if (i % 3 === 1) return v + dy;
+        return v && typeof v === "object" ? { ...v, points: v.points.map((p, k) => p + (k % 2 ? dy : dx)) } : v;
+      });
+      var reduced = /* @__PURE__ */ new WeakMap();
+      function reduceData2(data) {
+        const r = reduction(data.settings);
+        if (!r) return data;
+        if (reduced.has(data)) return reduced.get(data);
+        const { keepOut: _all, ...rest } = data.settings;
+        const settings2 = { ...rest, sheet: { ...rest.sheet, width: round2(r.width), height: round2(r.height) } };
+        if (r.keepOut.length) {
+          settings2.keepOut = r.keepOut.map((z) => ({
+            ...z,
+            outline: moveLoop(z.outline, -r.x, -r.y),
+            ...z.holes ? { holes: z.holes.map((h) => moveLoop(h, -r.x, -r.y)) } : {}
+          }));
+        }
+        known.set(settings2, null);
+        const result2 = { ...data, settings: settings2, parts: data.parts.map((p) => ({ ...p })) };
+        reduced.set(data, result2);
+        return result2;
+      }
+      function unreduceLayout(layout, data) {
+        const r = reduction(data.settings);
+        if (!r || !layout) return layout;
+        const { keepOut: _zones, ...settings2 } = data.settings;
+        return { ...layout, settings: settings2, placements: layout.placements.map((p) => ({ ...p, x: round2(p.x + r.x), y: round2(p.y + r.y) })) };
+      }
+      function placedReduced2(placed, data) {
+        const r = reduction(data.settings);
+        if (!r || !r.x && !r.y) return placed;
+        const loop = (l) => l.map((q) => ({ ...q, x: q.x - r.x, y: q.y - r.y }));
+        return placed.map((p) => ({
+          ...p,
+          outline: loop(p.outline),
+          ...p.holes ? { holes: p.holes.map(loop) } : {},
+          box: { x0: p.box.x0 - r.x, x1: p.box.x1 - r.x, y0: p.box.y0 - r.y, y1: p.box.y1 - r.y }
+        }));
+      }
       var TOL = 1e-6;
       var TAU2 = 2 * Math.PI;
       var MAX_LAYOUT_TEXT2 = 1e5;
@@ -21861,7 +21971,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       var TOUCH = 15e-4;
       function overlaps2(A, B) {
-        const S3 = 1e5, { ClipType: ClipType22, PolyType: PolyType22, PolyFillType: PolyFillType22, JoinType: JoinType22, EndType: EndType22 } = ClipperLib2;
+        const S3 = 1e5, { ClipType: ClipType32, PolyType: PolyType22, PolyFillType: PolyFillType22, JoinType: JoinType32, EndType: EndType32 } = ClipperLib2;
         const path = (loop) => pieces2(loop).flatMap((piece) => {
           const n = piece.c ? Math.max(2, Math.ceil(Math.abs(piece.sweep) / (2 * Math.acos(Math.max(0, 1 - 5e-4 / piece.r))))) : 1;
           return Array.from({ length: n }, (_, k) => k ? at(piece, piece.a0 + piece.sweep * k / n) : piece.p);
@@ -21869,10 +21979,10 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         const c = new ClipperLib2.Clipper(), shared = new ClipperLib2.Paths(), left = new ClipperLib2.Paths();
         c.AddPaths([A.outline, ...A.holes].map(path), PolyType22.ptSubject, true);
         c.AddPaths([B.outline, ...B.holes].map(path), PolyType22.ptClip, true);
-        c.Execute(ClipType22.ctIntersection, shared, PolyFillType22.pftNonZero, PolyFillType22.pftNonZero);
+        c.Execute(ClipType32.ctIntersection, shared, PolyFillType22.pftNonZero, PolyFillType22.pftNonZero);
         if (!shared.length) return false;
         const o = new ClipperLib2.ClipperOffset(2, 0.25 * S3);
-        o.AddPaths(shared, JoinType22.jtMiter, EndType22.etClosedPolygon);
+        o.AddPaths(shared, JoinType32.jtMiter, EndType32.etClosedPolygon);
         o.Execute(left, -TOUCH * S3);
         return left.length > 0;
       }
@@ -21891,6 +22001,8 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       }
       function lastSheetUse2(data, placed) {
         if (!placed.length) return null;
+        const smaller = reduceData2(data);
+        if (smaller !== data) return lastSheetUse2(smaller, placedReduced2(placed, data));
         if (isTall2(data)) return lastSheetUse2(turnData2(data), placedTurned2(placed, data));
         const W2 = data.settings.sheet.width, m = data.settings.sheet.margin;
         const sheet = Math.max(...placed.map((p) => p.sheet));
@@ -22261,7 +22373,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       var S22 = 1e5;
       var toC22 = (pts) => pts.map((p) => ({ X: Math.round(p.x * S22), Y: Math.round(p.y * S22) }));
       var fromC = (path) => path.map((p) => ({ x: p.X / S22, y: p.Y / S22 }));
-      var areaOf2 = (q) => {
+      var areaOf22 = (q) => {
         let a = 0;
         for (let i = 0; i < q.length; i++) {
           const p = q[i], n = q[(i + 1) % q.length];
@@ -22287,7 +22399,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         return out.map(fromC);
       }
       function shrink(hole, by) {
-        return offset([hole], -by).filter((l) => Math.abs(areaOf2(l)) > 0);
+        return offset([hole], -by).filter((l) => Math.abs(areaOf22(l)) > 0);
       }
       function smallestSide(data) {
         let min = Infinity;
@@ -22326,7 +22438,7 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       function openHoles(outline, holes, width) {
         if (!holes.length) return outline;
         let best = outline, open = [];
-        for (const h of holes.slice().sort((a, b) => Math.abs(areaOf2(b)) - Math.abs(areaOf2(a)))) {
+        for (const h of holes.slice().sort((a, b) => Math.abs(areaOf22(b)) - Math.abs(areaOf22(a)))) {
           const tried = cut(outline, [...open, h], width);
           if (tried) {
             best = tried;
@@ -22347,14 +22459,14 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         }
         const c = new ClipperLib2.Clipper();
         c.AddPath(toC22(outline), ClipperLib2.PolyType.ptSubject, true);
-        c.AddPaths(cuts.map((q) => areaOf2(q) < 0 ? q.slice().reverse() : q).map(toC22), ClipperLib2.PolyType.ptClip, true);
+        c.AddPaths(cuts.map((q) => areaOf22(q) < 0 ? q.slice().reverse() : q).map(toC22), ClipperLib2.PolyType.ptClip, true);
         const out = new ClipperLib2.Paths();
         c.Execute(ClipperLib2.ClipType.ctDifference, out, ClipperLib2.PolyFillType.pftNonZero, ClipperLib2.PolyFillType.pftNonZero);
-        const loops = out.map(fromC).sort((p, q) => Math.abs(areaOf2(q)) - Math.abs(areaOf2(p)));
-        if (!loops.length || loops.some((l) => areaOf2(l) < 0)) return null;
-        if (loops.slice(1).some((l) => Math.abs(areaOf2(l)) > 1)) return null;
+        const loops = out.map(fromC).sort((p, q) => Math.abs(areaOf22(q)) - Math.abs(areaOf22(p)));
+        if (!loops.length || loops.some((l) => areaOf22(l) < 0)) return null;
+        if (loops.slice(1).some((l) => Math.abs(areaOf22(l)) > 1)) return null;
         const poly = loops[0];
-        return areaOf2(poly) < 0 ? poly.reverse() : poly;
+        return areaOf22(poly) < 0 ? poly.reverse() : poly;
       }
       function applyFill(data, plan) {
         const byId = new Map(data.parts.map((p) => [p.id, p]));
@@ -22500,18 +22612,18 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         ];
         const b = [H.A[0][0] * C.b[0] + H.A[0][1] * C.b[1] + H.b[0], H.A[1][0] * C.b[0] + H.A[1][1] * C.b[1] + H.b[1]];
         const flip = A[0][0] * A[1][1] - A[0][1] * A[1][0] < 0;
-        const round2 = (v) => Math.round(v * 1e3) / 1e3;
+        const round22 = (v) => Math.round(v * 1e3) / 1e3;
         const snap = (a) => {
           const q = (Math.round(a) % 360 + 360) % 360;
           return Math.abs(a - Math.round(a)) < 1e-6 ? q : (a % 360 + 360) % 360;
         };
         if (!flip) {
           const angle2 = snap(Math.atan2(A[1][0], A[0][0]) * 180 / Math.PI);
-          return { sheet: hostPl.sheet, x: round2(b[0]), y: round2(b[1]), angle: angle2 };
+          return { sheet: hostPl.sheet, x: round22(b[0]), y: round22(b[1]), angle: angle2 };
         }
         const angle = snap(Math.atan2(-A[1][0], -A[0][0]) * 180 / Math.PI);
         const r = angle * Math.PI / 180, w = c.w;
-        return { sheet: hostPl.sheet, x: round2(b[0] - Math.cos(r) * w), y: round2(b[1] - Math.sin(r) * w), angle, flip: true };
+        return { sheet: hostPl.sheet, x: round22(b[0] - Math.cos(r) * w), y: round22(b[1] - Math.sin(r) * w), angle, flip: true };
       }
       var HOLD = 0.1;
       var POLES = [[24, 0], [10, 0.8], [6, 0.9]];
@@ -22536,16 +22648,16 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
         return loaded;
       }
       function passOptions(pass) {
-        const round2 = Math.min(2, pass >> 3);
+        const round22 = Math.min(2, pass >> 3);
         switch (pass % 4) {
           case 0:
-            return pass === 0 ? { effort: 0, iters: 20, compress: 0 } : { effort: 1 + round2, iters: 50, compress: 6 };
+            return pass === 0 ? { effort: 0, iters: 20, compress: 0 } : { effort: 1 + round22, iters: 50, compress: 6 };
           case 1:
             return { effort: 1, iters: 20, compress: 6 };
           case 2:
             return { effort: 0, iters: 50, compress: 8, step: 45 };
           default:
-            return { effort: 2 + round2, iters: 20, compress: 6 };
+            return { effort: 2 + round22, iters: 20, compress: 6 };
         }
       }
       function request(data, { seed = 1, pass = 0, seconds = 300, open = false } = {}) {
@@ -22966,18 +23078,26 @@ ines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Error intersectin
       var SHARE_MIN = 250;
       var SHARE_MS = 5e3;
       function pack3(data, options) {
-        if (data.settings.commonLine !== true) return packTurned(data, options);
+        if (data.settings.commonLine !== true) return packReduced(data, options);
         const sharing = sharingCuts(data, options.onBest || (() => {
         }));
-        return Promise.resolve(packTurned(data, { ...options, onBest: sharing })).then((r) => {
+        return Promise.resolve(packReduced(data, { ...options, onBest: sharing })).then((r) => {
           if (sharing.last && !sharing.done) sharing.more();
           return r.best && sharing.last ? { ...r, best: { ...r.best, layout: sharing.last.layout, commonLine: sharing.last.commonLine } } : r;
         });
       }
+      function packReduced(data, options) {
+        const smaller = reduceData2(data);
+        if (smaller === data) return packTurned(data, options);
+        return packAs(packTurned, smaller, options, (layout) => unreduceLayout(layout, data));
+      }
       function packTurned(data, options) {
         if (!isTall2(data)) return packWide(data, options);
-        const back = (x) => x && { ...x, layout: layoutBack(x.layout, data) };
-        const result2 = packWide(turnData2(data), {
+        return packAs(packWide, turnData2(data), options, (layout) => layoutBack(layout, data));
+      }
+      function packAs(packIt, changed, options, layoutOf) {
+        const back = (x) => x && { ...x, layout: layoutOf(x.layout) };
+        const result2 = packIt(changed, {
           ...options,
           onBest: options.onBest && ((best) => options.onBest(back(best))),
           ...options.onFrame ? { onFrame: (frame) => options.onFrame(back(frame)) } : {}
@@ -26603,16 +26723,16 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         let all2 = [];
         for (const z of zonesOn2(data2, sheet)) {
           const loops = partLoops2(z, "coarse");
-          const own2 = clip2(ClipType2.ctUnion, [loops.outline, ...loops.holes].map(toC2));
+          const own2 = clip2(ClipType3.ctUnion, [loops.outline, ...loops.holes].map(toC2));
           const grown = new ClipperLib2.Paths();
           if (by > 0) {
             const o = new ClipperLib2.ClipperOffset(2, 0.25 * S2);
-            o.AddPaths(own2, JoinType2.jtMiter, EndType2.etClosedPolygon);
+            o.AddPaths(own2, JoinType3.jtMiter, EndType3.etClosedPolygon);
             o.Execute(grown, by * S2);
           }
           all2 = all2.concat(by > 0 ? grown : own2);
         }
-        return all2.length ? clip2(ClipType2.ctIntersection, clip2(ClipType2.ctUnion, all2), [rect2(...box2)]) : [];
+        return all2.length ? clip2(ClipType3.ctIntersection, clip2(ClipType3.ctUnion, all2), [rect2(...box2)]) : [];
       }
       function zoneArea2(data2, sheet, right) {
         if (!data2.settings.keepOut?.length) return 0;
@@ -26621,33 +26741,43 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         if (end <= margin) return 0;
         const key = `${Math.min(sheet, sameFrom2(data2))} ${end}`;
         if (!areas.has(data2.settings)) areas.set(data2.settings, /* @__PURE__ */ new Map());
-        const known = areas.get(data2.settings);
-        if (known.size > 500) known.clear();
-        if (!known.has(key)) known.set(key, areaOf(region2(data2, sheet, 0, [margin, margin, end, height - margin])));
-        return known.get(key);
+        const known2 = areas.get(data2.settings);
+        if (known2.size > 500) known2.clear();
+        if (!known2.has(key)) known2.set(key, areaOf2(region2(data2, sheet, 0, [margin, margin, end, height - margin])));
+        return known2.get(key);
       }
       function zoneLoops2(data2, sheet) {
         if (!data2.settings.keepOut?.length) return [];
         const { width, height } = data2.settings.sheet;
         const at2 = Math.min(sheet, sameFrom2(data2));
         if (!drawn2.has(data2.settings)) drawn2.set(data2.settings, /* @__PURE__ */ new Map());
-        const known = drawn2.get(data2.settings);
-        if (!known.has(at2)) known.set(at2, region2(data2, at2, 0, [0, 0, width, height]).map((path) => path.map((p) => ({ x: p.X / S2, y: p.Y / S2 }))));
-        return known.get(at2);
+        const known2 = drawn2.get(data2.settings);
+        if (!known2.has(at2)) known2.set(at2, region2(data2, at2, 0, [0, 0, width, height]).map((path) => path.map((p) => ({ x: p.X / S2, y: p.Y / S2 }))));
+        return known2.get(at2);
       }
-      var S2, ClipType2, PolyType2, PolyFillType2, JoinType2, EndType2, toC2, rect2, NON_ZERO2, areaOf, areas, drawn2;
+      var S2, ClipType3, PolyType2, PolyFillType2, JoinType3, EndType3, toC2, rect2, NON_ZERO2, areaOf2, areas, drawn2, boxOf3;
       var init_zones2 = __esm2({
         "node_modules/nest-pack/src/zones.js"() {
           init_clipper2();
           init_format2();
           S2 = 1e5;
-          ({ ClipType: ClipType2, PolyType: PolyType2, PolyFillType: PolyFillType2, JoinType: JoinType2, EndType: EndType2 } = ClipperLib2);
+          ({ ClipType: ClipType3, PolyType: PolyType2, PolyFillType: PolyFillType2, JoinType: JoinType3, EndType: EndType3 } = ClipperLib2);
           toC2 = (pts) => pts.map((p) => ({ X: Math.round(p.x * S2), Y: Math.round(p.y * S2) }));
           rect2 = (x0, y0, x1, y1) => toC2([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
           NON_ZERO2 = PolyFillType2.pftNonZero;
-          areaOf = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S2 * S2);
+          areaOf2 = (paths) => Math.abs(paths.reduce((a, p) => a + ClipperLib2.Clipper.Area(p), 0)) / (S2 * S2);
           areas = /* @__PURE__ */ new WeakMap();
           drawn2 = /* @__PURE__ */ new WeakMap();
+          boxOf3 = (path) => {
+            const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+            for (const p of path) {
+              b.x0 = Math.min(b.x0, p.X);
+              b.y0 = Math.min(b.y0, p.Y);
+              b.x1 = Math.max(b.x1, p.X);
+              b.y1 = Math.max(b.y1, p.Y);
+            }
+            return b;
+          };
         }
       });
       function signedArea(loop) {
@@ -27002,6 +27132,93 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           });
         }
       });
+      function everywhere(zone, maxSheets) {
+        if (zone.sheet === void 0) return true;
+        const sheets = new Set([zone.sheet].flat());
+        return !!maxSheets && maxSheets <= sheets.size && Array.from({ length: maxSheets }, (_, s) => s).every((s) => sheets.has(s));
+      }
+      function reachOf(zone, distance) {
+        const loops = [loopPolygon2(zone.outline, { tol: CURVE }), ...(zone.holes || []).map((h) => loopPolygon2(h, { tol: CURVE, hole: true }))];
+        const own2 = clip2(ClipType22.ctUnion, loops.map(toC2));
+        if (!(distance > 0)) return own2;
+        const offset = new ClipperLib2.ClipperOffset(2, ARC2), out = new ClipperLib2.Paths();
+        offset.AddPaths(own2, JoinType22.jtRound, EndType22.etClosedPolygon);
+        offset.Execute(out, distance * S2);
+        return out;
+      }
+      function reduction(settings2) {
+        if (!settings2.keepOut?.length) return null;
+        if (!known.has(settings2)) known.set(settings2, workOut(settings2));
+        return known.get(settings2);
+      }
+      function workOut({ sheet: { width, height, margin }, distance, keepOut, maxSheets }) {
+        const reach = new Map(keepOut.map((z) => [z, reachOf(z, distance)]));
+        const taken = keepOut.filter((z) => everywhere(z, maxSheets)).flatMap((z) => reach.get(z));
+        const inside22 = [rect2(margin, margin, width - margin, height - margin)];
+        const free = (taken.length ? clip2(ClipType22.ctDifference, inside22, clip2(ClipType22.ctUnion, taken)) : inside22).filter((p) => areaOf2([p]) > SLIVER);
+        if (!free.length) return null;
+        const b = boxOf3(free.flat());
+        let x0 = Math.ceil(b.x0 / S2 * 1e3 - 1e-6) / 1e3, y0 = Math.ceil(b.y0 / S2 * 1e3 - 1e-6) / 1e3, x1 = b.x1 / S2, y1 = b.y1 / S2;
+        if (x0 - margin < LEAST) x0 = margin;
+        if (y0 - margin < LEAST) y0 = margin;
+        if (width - margin - x1 < LEAST) x1 = width - margin;
+        if (height - margin - y1 < LEAST) y1 = height - margin;
+        const box2 = [rect2(x0, y0, x1, y1)];
+        const left = keepOut.filter((z) => areaOf2(clip2(ClipType22.ctIntersection, reach.get(z), box2)) > SLIVER);
+        const cut = x0 > margin || y0 > margin || x1 < width - margin || y1 < height - margin;
+        if (!cut && left.length === keepOut.length) return null;
+        return { x: x0 - margin, y: y0 - margin, width: cut ? x1 - x0 + 2 * margin : width, height: cut ? y1 - y0 + 2 * margin : height, keepOut: left };
+      }
+      function reduceData2(data2) {
+        const r = reduction(data2.settings);
+        if (!r) return data2;
+        if (reduced.has(data2)) return reduced.get(data2);
+        const { keepOut: _all, ...rest } = data2.settings;
+        const settings2 = { ...rest, sheet: { ...rest.sheet, width: round2(r.width), height: round2(r.height) } };
+        if (r.keepOut.length) {
+          settings2.keepOut = r.keepOut.map((z) => ({
+            ...z,
+            outline: moveLoop(z.outline, -r.x, -r.y),
+            ...z.holes ? { holes: z.holes.map((h) => moveLoop(h, -r.x, -r.y)) } : {}
+          }));
+        }
+        known.set(settings2, null);
+        const result2 = { ...data2, settings: settings2, parts: data2.parts.map((p) => ({ ...p })) };
+        reduced.set(data2, result2);
+        return result2;
+      }
+      function placedReduced2(placed, data2) {
+        const r = reduction(data2.settings);
+        if (!r || !r.x && !r.y) return placed;
+        const loop = (l) => l.map((q) => ({ ...q, x: q.x - r.x, y: q.y - r.y }));
+        return placed.map((p) => ({
+          ...p,
+          outline: loop(p.outline),
+          ...p.holes ? { holes: p.holes.map(loop) } : {},
+          box: { x0: p.box.x0 - r.x, x1: p.box.x1 - r.x, y0: p.box.y0 - r.y, y1: p.box.y1 - r.y }
+        }));
+      }
+      var ClipType22, JoinType22, EndType22, LEAST, SLIVER, CURVE, ARC2, known, round2, moveLoop, reduced;
+      var init_reduce2 = __esm2({
+        "node_modules/nest-pack/src/reduce.js"() {
+          init_clipper2();
+          init_format2();
+          init_zones2();
+          ({ ClipType: ClipType22, JoinType: JoinType22, EndType: EndType22 } = ClipperLib2);
+          LEAST = 1e-3;
+          SLIVER = 0.01;
+          CURVE = 1e-3;
+          ARC2 = 1e-4 * S2;
+          known = /* @__PURE__ */ new WeakMap();
+          round2 = (v) => Math.round(v * 1e6) / 1e6;
+          moveLoop = (loop, dx, dy) => loop.map((v, i) => {
+            if (i % 3 === 0) return v + dx;
+            if (i % 3 === 1) return v + dy;
+            return v && typeof v === "object" ? { ...v, points: v.points.map((p, k) => p + (k % 2 ? dy : dx)) } : v;
+          });
+          reduced = /* @__PURE__ */ new WeakMap();
+        }
+      });
       function place2(loop, angle, x, y, flip = false, w = 0) {
         const src = flip ? mirrorLoop2(loop, w) : loop;
         const q = norm3(angle), r = angle * Math.PI / 180;
@@ -27185,7 +27402,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         return best;
       }
       function overlaps2(A, B) {
-        const S22 = 1e5, { ClipType: ClipType22, PolyType: PolyType22, PolyFillType: PolyFillType22, JoinType: JoinType22, EndType: EndType22 } = ClipperLib2;
+        const S22 = 1e5, { ClipType: ClipType32, PolyType: PolyType22, PolyFillType: PolyFillType22, JoinType: JoinType32, EndType: EndType32 } = ClipperLib2;
         const path = (loop) => pieces2(loop).flatMap((piece) => {
           const n = piece.c ? Math.max(2, Math.ceil(Math.abs(piece.sweep) / (2 * Math.acos(Math.max(0, 1 - 5e-4 / piece.r))))) : 1;
           return Array.from({ length: n }, (_, k) => k ? at(piece, piece.a0 + piece.sweep * k / n) : piece.p);
@@ -27193,10 +27410,10 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
         const c = new ClipperLib2.Clipper(), shared = new ClipperLib2.Paths(), left = new ClipperLib2.Paths();
         c.AddPaths([A.outline, ...A.holes].map(path), PolyType22.ptSubject, true);
         c.AddPaths([B.outline, ...B.holes].map(path), PolyType22.ptClip, true);
-        c.Execute(ClipType22.ctIntersection, shared, PolyFillType22.pftNonZero, PolyFillType22.pftNonZero);
+        c.Execute(ClipType32.ctIntersection, shared, PolyFillType22.pftNonZero, PolyFillType22.pftNonZero);
         if (!shared.length) return false;
         const o = new ClipperLib2.ClipperOffset(2, 0.25 * S22);
-        o.AddPaths(shared, JoinType22.jtMiter, EndType22.etClosedPolygon);
+        o.AddPaths(shared, JoinType32.jtMiter, EndType32.etClosedPolygon);
         o.Execute(left, -TOUCH * S22);
         return left.length > 0;
       }
@@ -27214,6 +27431,8 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
       }
       function lastSheetUse2(data2, placed) {
         if (!placed.length) return null;
+        const smaller = reduceData2(data2);
+        if (smaller !== data2) return lastSheetUse2(smaller, placedReduced2(placed, data2));
         if (isTall2(data2)) return lastSheetUse2(turnData2(data2), placedTurned2(placed, data2));
         const W2 = data2.settings.sheet.width, m = data2.settings.sheet.margin;
         const sheet = Math.max(...placed.map((p) => p.sheet));
@@ -27360,6 +27579,7 @@ ersecting polylines")), e && (0 > b.OutIdx ? this.DeleteFromAEL(b) : d.Error("Er
           init_commonline2();
           init_format2();
           init_zones2();
+          init_reduce2();
           init_turn2();
           init_clipper2();
           TOL = 1e-6;
@@ -29984,7 +30204,7 @@ ENDTAB"];
         const { width: W2, height: H, margin: M } = data2.settings.sheet;
         const count2 = placed.reduce((n, p) => Math.max(n, p.sheet + 1), sheets || 1);
         const shapes2 = [];
-        const flat = (pts) => pts.map(round2);
+        const flat = (pts) => pts.map(round22);
         const inUnits = { scale: true };
         for (let page = 0; page < count2; page++) {
           shapes2.push({ kind: "text", x: 0, y: H + 10 + 22 * MIDDLE2, text: `Sheet ${page + 1}`, size: 22, anchor: "start", fill: "dim", page });
@@ -30004,21 +30224,21 @@ ENDTAB"];
             strokeOpacity: 0.6,
             width: 1.2,
             ...inUnits,
-            label: `${c.id}, copy ${c.copy}, ${round2(c.angle)}\xB0${c.flip ? ", turned over" : ""}`,
+            label: `${c.id}, copy ${c.copy}, ${round22(c.angle)}\xB0${c.flip ? ", turned over" : ""}`,
             page: c.sheet
           });
           const { x0, x1, y0, y1 } = c.box;
           const id = String(c.id);
           const size = Math.min(24, (y1 - y0) * 0.3, (x1 - x0) * 1.6 / Math.max(id.length, 1));
           if (size >= 9)
-            shapes2.push({ kind: "text", x: round2((x0 + x1) / 2), y: round2((y0 + y1) / 2 + size * (MIDDLE2 - 0.35)), text: id, size: round2(size), page: c.sheet });
+            shapes2.push({ kind: "text", x: round22((x0 + x1) / 2), y: round22((y0 + y1) / 2 + size * (MIDDLE2 - 0.35)), text: id, size: round22(size), page: c.sheet });
         }
         const cuts = shared.flatMap(({ sheet, paths }) => paths.map((path) => ({ sheet, path }))).slice(0, 5e3 - shapes2.length);
         for (const { sheet, path } of cuts)
           shapes2.push({ kind: "polyline", points: flat(path.flatMap((p) => [p.x, p.y])), stroke: "warn", width: 2, label: "One cut for two parts", page: sheet });
         return { shapes: shapes2, pages: Array.from({ length: count2 }, () => [-4, -4, W2 + 8, TITLE2 + H + 8]), zoom: false };
       }
-      var round2 = (v) => Math.round(v * 100) / 100;
+      var round22 = (v) => Math.round(v * 100) / 100;
       var data = null;
       function check({ layout, sheets }) {
         const { problems, placed, missing } = checkLayout2(data, layout);
