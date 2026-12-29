@@ -289,6 +289,7 @@ test("a nest-bench job as a sheet: its sheet, settings and zones, not its parts"
 test("a job's zones on every side; Sheet layout's own export gives the strip's real depth back", () => {
   const box = (x0, y0, x1, y1) => ({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] });
   const zones = (keepOut) => S.sheetsOfFile(jobWith({ keepOut })).sheets?.[0].zones;
+  assert.deepEqual(zones([{ outline: [230, 0, 0, 230, 20, 1, 190, 20, 0, 190, 0, 0] }]).map((z) => z.kind), ["rectangle", "circle"]); // a slot
   assert.deepEqual(zones([box(0, 0, 40, 600), box(0, 0, 1000, 30), box(0, 580, 1000, 600)]).map((z) => [z.side, z.depth]), [["left", 40], ["bottom", 30], ["top", 20]]);
   // margin 5, distance 2: a 200 mm strip goes out as 203 mm, reaching past the sheet
   assert.deepEqual(zones([box(797, 0, 1010, 600)]), [{ kind: "strip", side: "right", depth: 200 }]);

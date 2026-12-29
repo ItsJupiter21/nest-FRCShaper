@@ -306,7 +306,7 @@ function zoneOf(z, W, H, shift) {
   if (!Array.isArray(o) || !o.length || o.length % 3 || !o.every((n) => typeof n === "number" && Number.isFinite(n))) return "its shape can't be read";
   if (z.holes?.length) return "it has holes";
   if (z.sheet !== undefined) return "it isn't on every sheet";
-  const round = (n) => Math.round(n * 1000) / 1000;
+  const round = (n) => Math.round(n * 1000) / 1000 + 0; // (+ 0: never -0)
   const near = (a, b) => Math.abs(a - b) < 0.01;
   if (o.length === 6 && near(Math.abs(o[2]), 1) && near(o[2], o[5]))
     return { kind: "circle", x: round((o[0] + o[3]) / 2), y: round((o[1] + o[4]) / 2), diameter: round(Math.hypot(o[0] - o[3], o[1] - o[4])) };
@@ -329,6 +329,41 @@ function zoneOf(z, W, H, shift) {
 }
 
 /**
+ * An upright rectangle with one round end, or two opposite ones (a clamp's slot), as a rectangle and a circle for each round end: together
+ * exactly its shape. null: it is something else, or its circle would come out past its flat end, on the sheet.
+ */
+function slotOf(o, W, H, shift) {
+  if (!Array.isArray(o) || o.length !== 12 || !o.every(Number.isFinite)) return null;
+  const at = [0, 1, 2, 3].map((i) => ({ x: o[3 * i], y: o[3 * i + 1], bulge: o[3 * i + 2] }));
+  const next = (i) => at[(i + 1) % 4];
+  const turn = Math.sign(at.reduce((sum, p, i) => sum + p.x * next(i).y - next(i).x * p.y, 0));
+  const round = [0, 1, 2, 3].filter((i) => at[i].bulge !== 0);
+  // (half circles, outwards)
+  if (!round.length || !round.every((i) => Math.abs(at[i].bulge * turn - 1) < 5e-4)) return null;
+  if (round.length > 2 || (round.length === 2 && round[1] - round[0] !== 2)) return null;
+  const core = zoneOf({ outline: at.flatMap((p) => [p.x, p.y, 0]) }, W, H, shift);
+  if (typeof core === "string") return null;
+  const middle = (i) => ({ x: (at[i].x + next(i).x) / 2, y: (at[i].y + next(i).y) / 2 });
+  const zones = [core];
+  for (const i of round) {
+    const c = middle(i), r = Math.hypot(at[i].x - next(i).x, at[i].y - next(i).y) / 2;
+    const flat = middle((i + 2) % 4), long = Math.hypot(c.x - flat.x, c.y - flat.y), e = 0.01;
+    const off = flat.x - c.x < -e ? flat.x <= e : flat.x - c.x > e ? flat.x >= W - e : flat.y < c.y ? flat.y <= e : flat.y >= H - e;
+    if (round.length === 1 && long < r - e && !off) return null;
+    const mm3 = (n) => Math.round(n * 1000) / 1000 + 0;
+    zones.push({ kind: "circle", x: mm3(c.x), y: mm3(c.y), diameter: mm3(2 * r) });
+  }
+  return zones.every((z) => typeof readZone(z) !== "string") ? zones : null;
+}
+
+/** A no-go zone (an outline) as a sheet's own: a list, as a slot takes more than one; or a text: what is wrong with it. */
+function zonesFor(z, W, H, shift) {
+  const zone = zoneOf(z, W, H, shift);
+  if (typeof zone !== "string") return [zone];
+  return (!z?.holes?.length && z?.sheet === undefined && slotOf(z?.outline, W, H, shift)) || zone;
+}
+
+/**
  * The sheet of a job (nest-bench's file, or a Sheet layout's export): its size, edge margin, spacing, no-go zones, parts in holes and
  * common-line cutting. Not its parts: those are another Part Studio's every time. { sheet } or { problem }.
  */
@@ -338,10 +373,10 @@ function sheetOfJob(v, fileName = "") {
   const { width, height, margin } = s.sheet;
   const zones = [];
   for (const [i, z] of (Array.isArray(s.keepOut) ? s.keepOut : []).entries()) {
-    const zone = zoneOf(z, width, height, (margin ?? 0) - (s.distance ?? 0));
+    const own = zonesFor(z, width, height, (margin ?? 0) - (s.distance ?? 0));
     // (never without one: a part would land on that clamp)
-    if (typeof zone === "string") return { problem: `Its no-go zone ${i + 1} can't be used here: ${zone}.` };
-    zones.push(zone);
+    if (typeof own === "string") return { problem: `Its no-go zone ${i + 1} can't be used here: ${own}.` };
+    zones.push(...own);
   }
   const yes = (key) => (typeof s[key] === "boolean" ? { [key]: s[key] } : {});
   const kerf = s.commonLine === true && typeof s.kerf === "number" ? { kerf: s.kerf } : {};
@@ -384,8 +419,8 @@ export function addSheets(stored, sheets) {
 }
 
 /**
- * No-go zones from a drawing (DXF or SVG) for a sheet of this size: { zones, said }, or { problem }. One that isn't a circle or an
- * upright rectangle is its whole box: never less than what is drawn.
+ * No-go zones from a drawing (DXF or SVG) for a sheet of this size: { zones, said }, or { problem }. One that isn't a circle, an
+ * upright rectangle or a slot (slotOf) is its whole box: never less than what is drawn.
  */
 export function zonesOfDrawing(name, text, { width: W, height: H }) {
   let drawn;
@@ -395,19 +430,19 @@ export function zonesOfDrawing(name, text, { width: W, height: H }) {
     return { problem: String(e?.message ?? e) };
   }
   const zones = [];
-  let boxes = 0, outside = 0;
+  let boxes = 0, slots = 0, outside = 0;
   for (const { outline, box: b } of drawn.zones) {
     if (b.x >= W || b.y >= H || b.x + b.width <= 0 || b.y + b.height <= 0) {
       outside++;
       continue;
     }
-    let zone = zoneOf({ outline }, W, H, 0);
-    if (typeof zone === "string") {
+    let own = zonesFor({ outline }, W, H, 0);
+    if (typeof own === "string") {
       const [x0, y0, x1, y1] = [b.x, b.y, b.x + Math.max(b.width, ZONE.min), b.y + Math.max(b.height, ZONE.min)];
-      zone = zoneOf({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] }, W, H, 0);
+      own = [zoneOf({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] }, W, H, 0)];
       boxes++;
-    }
-    zones.push(zone);
+    } else if (own.length > 1) slots++;
+    zones.push(...own);
   }
   const some = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
   if (!zones.length) return { problem: `Its shapes are all outside the sheet, measured from ${drawn.origin === "sheet" ? "the sheet's corner" : "the drawing's origin"}.` };
@@ -415,6 +450,7 @@ export function zonesOfDrawing(name, text, { width: W, height: H }) {
     zones,
     said: [
       `Added "${name}": ${some(zones.length, "zone")}, from ${drawn.origin === "sheet" ? "the corner of its sheet" : "the drawing's origin"}.`,
+      slots ? `${some(slots, "slot")} made of a rectangle and its round ends.` : "",
       boxes ? `${some(boxes, "shape")} taken as a whole rectangle.` : "",
       outside ? `${some(outside, "shape")} outside the sheet left out.` : "",
       drawn.open ? `${some(drawn.open, "open shape")} left out: a zone has to be closed.` : "",

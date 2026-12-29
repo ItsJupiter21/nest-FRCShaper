@@ -37,10 +37,27 @@ test("the sheet drawn too, on its own layer or not, sets the corner and is no zo
 });
 
 test("another shape is its whole box, and it is said; so are open ones and those off the sheet", () => {
-  const r = zones(dxf(4, poly("0", [[10, 10], [60, 10], [10, 90]]), poly("0", [[200, 200], [240, 200, 1], [240, 220], [200, 220, 1]]),
+  const r = zones(dxf(4, poly("0", [[10, 10], [60, 10], [10, 90]]), poly("0", [[200, 200], [240, 200, 0.5], [240, 220], [200, 220]]),
     circle("0", -500, 0, 5), line("0", 400, 400, 450, 450)));
-  assert.deepEqual(r.zones, [{ kind: "rectangle", x: 10, y: 10, width: 50, height: 80 }, { kind: "rectangle", x: 190, y: 200, width: 60, height: 20 }]);
+  assert.deepEqual(r.zones, [{ kind: "rectangle", x: 10, y: 10, width: 50, height: 80 }, { kind: "rectangle", x: 200, y: 200, width: 45, height: 20 }]);
   assert.match(r.said, /2 shapes taken as a whole rectangle\.\n1 shape outside the sheet left out\.\n1 open shape left out/);
+});
+
+test("a slot is a rectangle and a circle for each round end, whichever way it is drawn", () => {
+  const one = [{ kind: "rectangle", x: 190, y: 0, width: 40, height: 20 }, { kind: "circle", x: 210, y: 20, diameter: 40 }];
+  const r = zones(dxf(4, line("0", 190, 0, 230, 0), line("0", 230, 0, 230, 20), line("0", 190, 20, 190, 0), pairs(0, "ARC", 8, "0", 10, 210, 20, 20, 40, 20, 50, 0, 51, 180)));
+  assert.deepEqual(r.zones, one);
+  assert.match(r.said, /2 zones, from the drawing's origin\.\n1 slot made of a rectangle and its round ends\.$/);
+  assert.deepEqual(zones(dxf(4, poly("0", [[190, 0], [190, 20, -1], [230, 20], [230, 0]]))).zones, one, "clockwise");
+  assert.deepEqual(zones(dxf(4, poly("0", [[200, 200], [240, 200, 1], [240, 220], [200, 220, 1]]))).zones,
+    [{ kind: "rectangle", x: 200, y: 200, width: 40, height: 20 }, { kind: "circle", x: 240, y: 210, diameter: 20 }, { kind: "circle", x: 200, y: 210, diameter: 20 }]);
+});
+
+test("a round end longer than its slot: its circle may come out past the sheet's edge, else it is the whole box; so is one going in", () => {
+  const short = (y) => zones(dxf(4, poly("0", [[100, y], [140, y], [140, y + 5, 1], [100, y + 5]]))).zones;
+  assert.deepEqual(short(0).map((z) => z.kind), ["rectangle", "circle"]);
+  assert.deepEqual(short(100), [{ kind: "rectangle", x: 100, y: 100, width: 40, height: 25 }]);
+  assert.deepEqual(zones(dxf(4, poly("0", [[100, 100], [140, 100], [140, 140, -1], [100, 140]]))).zones, [{ kind: "rectangle", x: 100, y: 100, width: 40, height: 40 }]);
 });
 
 test("an SVG too; nothing usable is said", () => {

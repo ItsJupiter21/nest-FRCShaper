@@ -34,6 +34,7 @@ export function createEditor({ api, start, read, write, saved }) {
   let use = null; // what to do with the sheet once it is saved (New… in the line): nest on it
   let naming = false; // ✎ beside the list was pressed: a saved sheet's Name shows, in place of the list
   let saving = false;
+  let picked = null; // a drawing for a sheet that has zones already, until Replace or Add: { to: its draft, file }
   let removing = false; // Remove this sheet was pressed once
 
   const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
@@ -41,6 +42,7 @@ export function createEditor({ api, start, read, write, saved }) {
   const putAway = () => (unsaved() ? kept.set(was, { draft, base, zone }) : kept.delete(was));
   function show(key) {
     naming = false;
+    picked = null;
     const sheet = sheets[keys.indexOf(key)];
     was = sheet ? key : null;
     const mine = kept.get(was);
@@ -130,8 +132,8 @@ export function createEditor({ api, start, read, write, saved }) {
       return draw();
     },
   });
-  const buttons = () => [
-    { id: "save", label: use ? "Save and nest" : "Save", disabled: saving, onClick: (v) => save(v) },
+  /** The No-go zones box's buttons. */
+  const zoneButtons = () => [
     {
       id: "add",
       group: ZONES_BOX,
@@ -156,6 +158,29 @@ export function createEditor({ api, start, read, write, saved }) {
         return draw();
       },
     },
+    { id: "drawing", group: ZONES_BOX, label: "From a drawing…", onClick: (v) => fromDrawing(v) },
+  ];
+  /** And while a drawing waits: what to do with the zones there are. */
+  const drawingButtons = () => [
+    { id: "replace", group: ZONES_BOX, label: "Replace the zones", onClick: (v) => useDrawing(v, true) },
+    { id: "addto", group: ZONES_BOX, label: "Add to them", onClick: (v) => useDrawing(v, false) },
+    {
+      id: "dontadd",
+      group: ZONES_BOX,
+      label: "Cancel",
+      onClick: (v) => {
+        take(v);
+        picked = null;
+        said = "";
+        return draw();
+      },
+    },
+  ];
+  /** The drawing waiting for Replace or Add on the sheet shown. */
+  const waiting = () => (picked?.to === draft ? picked : null);
+  const buttons = () => [
+    { id: "save", label: use ? "Save and nest" : "Save", disabled: saving || !!waiting(), onClick: (v) => save(v) },
+    ...(waiting() ? drawingButtons() : zoneButtons()),
     {
       id: "copy",
       label: "Duplicate",
@@ -185,7 +210,6 @@ export function createEditor({ api, start, read, write, saved }) {
         return redraw();
       },
     },
-    { id: "drawing", group: ZONES_BOX, label: "From a drawing…", disabled: draft.zones.length >= Sheets.MAX_ZONES, onClick: (v) => fromDrawing(v) },
   ];
   const titleButtons = [
     { id: "open", label: "⇧", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
@@ -245,7 +269,7 @@ export function createEditor({ api, start, read, write, saved }) {
   }
 
   async function change(v) {
-    said = "";
+    if (!waiting()) said = "";
     const shown = was === null ? NEW : `s${keys.indexOf(was)}`;
     if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : keys[Number(v.which.slice(1))]);
     const other = take(v);
@@ -351,19 +375,35 @@ export function createEditor({ api, start, read, write, saved }) {
     return draw();
   }
 
-  /** No-go zones from a DXF or SVG, added to the sheet shown (not saved yet: the person looks first). */
+  /** No-go zones from a DXF or SVG, for the sheet shown (not saved yet: the person looks first). One with zones already: Replace or Add is asked. */
   async function fromDrawing(v) {
     take(v);
     const to = draft;
     const file = await api.files.pick({ accept: ".dxf,.svg" });
-    if (!file) return;
-    if (draft !== to) return;
+    if (!file || draft !== to || saving) return;
+    const { problem } = Sheets.zonesOfDrawing(file.name, file.data, draft);
+    picked = { to, file };
+    if (problem || !draft.zones.length) return putDrawing(true);
+    said = `"${file.name}": replace the no-go zones here, or add to them?`;
+    return draw();
+  }
+
+  function useDrawing(v, replace) {
+    take(v);
+    return waiting() ? putDrawing(replace) : draw();
+  }
+
+  function putDrawing(replace) {
+    const { file } = picked;
+    picked = null;
+    // (read now: the sheet's size may have been changed since it was picked)
     const { zones, said: text, problem } = Sheets.zonesOfDrawing(file.name, file.data, draft);
+    const before = replace ? [] : draft.zones;
     if (problem) said = `"${file.name}" wasn't added. ${problem}`;
-    else if (draft.zones.length + zones.length > Sheets.MAX_ZONES) said = `"${file.name}" wasn't added. It has ${zones.length} zones, and a sheet can have ${Sheets.MAX_ZONES}.`;
+    else if (before.length + zones.length > Sheets.MAX_ZONES) said = `"${file.name}" wasn't added. It has ${zones.length} zones, and a sheet can have ${Sheets.MAX_ZONES}.`;
     else {
-      zone = draft.zones.length;
-      draft.zones.push(...zones);
+      zone = before.length;
+      draft.zones = [...before, ...zones];
       said = text;
     }
     return draw();

@@ -14902,7 +14902,7 @@ px (96 to the inch)?" };
     if (!Array.isArray(o) || !o.length || o.length % 3 || !o.every((n) => typeof n === "number" && Number.isFinite(n))) return "its shape can't be read";
     if (z.holes?.length) return "it has holes";
     if (z.sheet !== void 0) return "it isn't on every sheet";
-    const round2 = (n) => Math.round(n * 1e3) / 1e3;
+    const round2 = (n) => Math.round(n * 1e3) / 1e3 + 0;
     const near = (a, b) => Math.abs(a - b) < 0.01;
     if (o.length === 6 && near(Math.abs(o[2]), 1) && near(o[2], o[5]))
       return { kind: "circle", x: round2((o[0] + o[3]) / 2), y: round2((o[1] + o[4]) / 2), diameter: round2(Math.hypot(o[0] - o[3], o[1] - o[4])) };
@@ -14920,15 +14920,42 @@ px (96 to the inch)?" };
     if (wide && !tall && y0 <= e) return { kind: "strip", side: "bottom", depth: deep(y1, y0 < -e) };
     return { kind: "rectangle", x: round2(x0), y: round2(y0), width: round2(x1 - x0), height: round2(y1 - y0) };
   }
+  function slotOf(o, W2, H, shift) {
+    if (!Array.isArray(o) || o.length !== 12 || !o.every(Number.isFinite)) return null;
+    const at = [0, 1, 2, 3].map((i) => ({ x: o[3 * i], y: o[3 * i + 1], bulge: o[3 * i + 2] }));
+    const next = (i) => at[(i + 1) % 4];
+    const turn = Math.sign(at.reduce((sum, p, i) => sum + p.x * next(i).y - next(i).x * p.y, 0));
+    const round2 = [0, 1, 2, 3].filter((i) => at[i].bulge !== 0);
+    if (!round2.length || !round2.every((i) => Math.abs(at[i].bulge * turn - 1) < 5e-4)) return null;
+    if (round2.length > 2 || round2.length === 2 && round2[1] - round2[0] !== 2) return null;
+    const core = zoneOf({ outline: at.flatMap((p) => [p.x, p.y, 0]) }, W2, H, shift);
+    if (typeof core === "string") return null;
+    const middle = (i) => ({ x: (at[i].x + next(i).x) / 2, y: (at[i].y + next(i).y) / 2 });
+    const zones = [core];
+    for (const i of round2) {
+      const c = middle(i), r = Math.hypot(at[i].x - next(i).x, at[i].y - next(i).y) / 2;
+      const flat = middle((i + 2) % 4), long = Math.hypot(c.x - flat.x, c.y - flat.y), e = 0.01;
+      const off = flat.x - c.x < -e ? flat.x <= e : flat.x - c.x > e ? flat.x >= W2 - e : flat.y < c.y ? flat.y <= e : flat.y >= H - e;
+      if (round2.length === 1 && long < r - e && !off) return null;
+      const mm3 = (n) => Math.round(n * 1e3) / 1e3 + 0;
+      zones.push({ kind: "circle", x: mm3(c.x), y: mm3(c.y), diameter: mm3(2 * r) });
+    }
+    return zones.every((z) => typeof readZone(z) !== "string") ? zones : null;
+  }
+  function zonesFor(z, W2, H, shift) {
+    const zone = zoneOf(z, W2, H, shift);
+    if (typeof zone !== "string") return [zone];
+    return !z?.holes?.length && z?.sheet === void 0 && slotOf(z?.outline, W2, H, shift) || zone;
+  }
   function sheetOfJob(v, fileName = "") {
     const s = v.settings;
     if (v.units !== "mm" || !isObject(s) || !isObject(s.sheet)) return { problem: "It has no sheet in mm." };
     const { width, height, margin } = s.sheet;
     const zones = [];
     for (const [i, z] of (Array.isArray(s.keepOut) ? s.keepOut : []).entries()) {
-      const zone = zoneOf(z, width, height, (margin ?? 0) - (s.distance ?? 0));
-      if (typeof zone === "string") return { problem: `Its no-go zone ${i + 1} can't be used here: ${zone}.` };
-      zones.push(zone);
+      const own2 = zonesFor(z, width, height, (margin ?? 0) - (s.distance ?? 0));
+      if (typeof own2 === "string") return { problem: `Its no-go zone ${i + 1} can't be used here: ${own2}.` };
+      zones.push(...own2);
     }
     const yes = (key) => typeof s[key] === "boolean" ? { [key]: s[key] } : {};
     const kerf = s.commonLine === true && typeof s.kerf === "number" ? { kerf: s.kerf } : {};
@@ -14974,19 +15001,19 @@ px (96 to the inch)?" };
       return { problem: String(e?.message ?? e) };
     }
     const zones = [];
-    let boxes = 0, outside = 0;
+    let boxes = 0, slots = 0, outside = 0;
     for (const { outline, box: b } of drawn2.zones) {
       if (b.x >= W2 || b.y >= H || b.x + b.width <= 0 || b.y + b.height <= 0) {
         outside++;
         continue;
       }
-      let zone = zoneOf({ outline }, W2, H, 0);
-      if (typeof zone === "string") {
+      let own2 = zonesFor({ outline }, W2, H, 0);
+      if (typeof own2 === "string") {
         const [x0, y0, x1, y1] = [b.x, b.y, b.x + Math.max(b.width, ZONE.min), b.y + Math.max(b.height, ZONE.min)];
-        zone = zoneOf({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] }, W2, H, 0);
+        own2 = [zoneOf({ outline: [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0] }, W2, H, 0)];
         boxes++;
-      }
-      zones.push(zone);
+      } else if (own2.length > 1) slots++;
+      zones.push(...own2);
     }
     const some = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
     if (!zones.length) return { problem: `Its shapes are all outside the sheet, measured from ${drawn2.origin === "sheet" ? "the sheet's corner" : "the drawing's origin"}.` };
@@ -14994,6 +15021,7 @@ px (96 to the inch)?" };
       zones,
       said: [
         `Added "${name}": ${some(zones.length, "zone")}, from ${drawn2.origin === "sheet" ? "the corner of its sheet" : "the drawing's origin"}.`,
+        slots ? `${some(slots, "slot")} made of a rectangle and its round ends.` : "",
         boxes ? `${some(boxes, "shape")} taken as a whole rectangle.` : "",
         outside ? `${some(outside, "shape")} outside the sheet left out.` : "",
         drawn2.open ? `${some(drawn2.open, "open shape")} left out: a zone has to be closed.` : ""
@@ -15040,11 +15068,13 @@ px (96 to the inch)?" };
     let use = null;
     let naming = false;
     let saving = false;
+    let picked = null;
     let removing = false;
     const unsaved = () => JSON.stringify(draft) !== JSON.stringify(base);
     const putAway = () => unsaved() ? kept.set(was, { draft, base, zone }) : kept.delete(was);
     function show2(key) {
       naming = false;
+      picked = null;
       const sheet = sheets[keys2.indexOf(key)];
       was = sheet ? key : null;
       const mine = kept.get(was);
@@ -15125,8 +15155,7 @@ px (96 to the inch)?" };
         return draw();
       }
     });
-    const buttons = () => [
-      { id: "save", label: use ? "Save and nest" : "Save", disabled: saving, onClick: (v) => save(v) },
+    const zoneButtons = () => [
       {
         id: "add",
         group: ZONES_BOX,
@@ -15151,6 +15180,27 @@ px (96 to the inch)?" };
           return draw();
         }
       },
+      { id: "drawing", group: ZONES_BOX, label: "From a drawing\u2026", onClick: (v) => fromDrawing(v) }
+    ];
+    const drawingButtons = () => [
+      { id: "replace", group: ZONES_BOX, label: "Replace the zones", onClick: (v) => useDrawing(v, true) },
+      { id: "addto", group: ZONES_BOX, label: "Add to them", onClick: (v) => useDrawing(v, false) },
+      {
+        id: "dontadd",
+        group: ZONES_BOX,
+        label: "Cancel",
+        onClick: (v) => {
+          take(v);
+          picked = null;
+          said = "";
+          return draw();
+        }
+      }
+    ];
+    const waiting = () => picked?.to === draft ? picked : null;
+    const buttons = () => [
+      { id: "save", label: use ? "Save and nest" : "Save", disabled: saving || !!waiting(), onClick: (v) => save(v) },
+      ...waiting() ? drawingButtons() : zoneButtons(),
       {
         id: "copy",
         label: "Duplicate",
@@ -15179,8 +15229,7 @@ px (96 to the inch)?" };
           removing = true;
           return redraw();
         }
-      },
-      { id: "drawing", group: ZONES_BOX, label: "From a drawing\u2026", disabled: draft.zones.length >= MAX_ZONES, onClick: (v) => fromDrawing(v) }
+      }
     ];
     const titleButtons = [
       { id: "open", label: "\u21E7", title: "Upload a sheet or a nest-bench job", onClick: (v) => upload(v) },
@@ -15233,7 +15282,7 @@ px (96 to the inch)?" };
       return other;
     }
     async function change(v) {
-      said = "";
+      if (!waiting()) said = "";
       const shown = was === null ? NEW : `s${keys2.indexOf(was)}`;
       if (typeof v.which === "string" && v.which !== shown) return choose(v.which === NEW ? null : keys2[Number(v.which.slice(1))]);
       const other = take(v);
@@ -15332,14 +15381,27 @@ px (96 to the inch)?" };
       take(v);
       const to = draft;
       const file = await api.files.pick({ accept: ".dxf,.svg" });
-      if (!file) return;
-      if (draft !== to) return;
+      if (!file || draft !== to || saving) return;
+      const { problem } = zonesOfDrawing(file.name, file.data, draft);
+      picked = { to, file };
+      if (problem || !draft.zones.length) return putDrawing(true);
+      said = `"${file.name}": replace the no-go zones here, or add to them?`;
+      return draw();
+    }
+    function useDrawing(v, replace) {
+      take(v);
+      return waiting() ? putDrawing(replace) : draw();
+    }
+    function putDrawing(replace) {
+      const { file } = picked;
+      picked = null;
       const { zones, said: text, problem } = zonesOfDrawing(file.name, file.data, draft);
+      const before = replace ? [] : draft.zones;
       if (problem) said = `"${file.name}" wasn't added. ${problem}`;
-      else if (draft.zones.length + zones.length > MAX_ZONES) said = `"${file.name}" wasn't added. It has ${zones.length} zones, and a sheet can have ${MAX_ZONES}.`;
+      else if (before.length + zones.length > MAX_ZONES) said = `"${file.name}" wasn't added. It has ${zones.length} zones, and a sheet can have ${MAX_ZONES}.`;
       else {
-        zone = draft.zones.length;
-        draft.zones.push(...zones);
+        zone = before.length;
+        draft.zones = [...before, ...zones];
         said = text;
       }
       return draw();

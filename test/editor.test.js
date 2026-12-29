@@ -429,6 +429,14 @@ test("From a drawing…: a DXF's shapes are added to the sheet shown, and saved 
   await world.press("panel", "add", { name: "PC" });
   world.nextPick = { file: { name: "clamps.dxf", data: dxf } };
   await world.press("panel", "drawing");
+  assert.match(world.panel.raw.body, /"clamps\.dxf": replace the no-go zones here, or add to them\?/);
+  const ids = () => world.panel.raw.buttons.filter((b) => b.group === "No-go zones").map((b) => b.id);
+  assert.deepEqual(ids(), ["replace", "addto", "dontadd"]);
+  assert.equal(world.panel.raw.buttons.find((b) => b.id === "save").disabled, true);
+  await world.type("panel", { depth: 90 }); // (the question stays)
+  assert.match(world.panel.raw.body, /replace the no-go zones/);
+  await world.press("panel", "addto");
+  assert.deepEqual(ids(), ["add", "remove", "drawing"]);
   assert.match(world.panel.raw.body, /Added "clamps\.dxf": 1 zone/);
   assert.equal(field(world, "diameter").value, 25);
   assert.equal(world.storage.sheets, undefined, "not saved until Save");
@@ -437,4 +445,28 @@ test("From a drawing…: a DXF's shapes are added to the sheet shown, and saved 
   world.nextPick = { file: { name: "x.dxf", data: "hello" } };
   await world.press("panel", "drawing");
   assert.match(world.panel.raw.body, /"x\.dxf" wasn't added\./);
+  // Cancel leaves the zones, Replace takes the old ones out
+  const pressed = async (id) => {
+    world.nextPick = { file: { name: "clamps.dxf", data: dxf } };
+    await world.press("panel", "drawing");
+    await world.press("panel", id);
+    await world.press("panel", "save");
+    return world.storage.sheets[0].zones.map((z) => z.kind);
+  };
+  assert.deepEqual(await pressed("dontadd"), ["strip", "circle"]);
+  assert.deepEqual(await pressed("replace"), ["circle"]);
+});
+
+test("From a drawing…: a sheet without zones gets them without a question; a drawing waiting goes when another sheet is chosen", async () => {
+  const world = await editor();
+  const dxf = ["0", "SECTION", "2", "ENTITIES", "0", "CIRCLE", "8", "0", "10", "50", "20", "20", "40", "12.5", "0", "ENDSEC", "0", "EOF"].join("\n");
+  world.nextPick = { file: { name: "clamps.dxf", data: dxf } };
+  await world.press("panel", "drawing", { name: "A" });
+  assert.equal(field(world, "diameter").value, 25);
+  await world.press("panel", "save");
+  world.nextPick = { file: { name: "clamps.dxf", data: dxf } };
+  await world.press("panel", "drawing");
+  await world.type("panel", { which: "new" });
+  assert.deepEqual(world.panel.raw.buttons.filter((b) => b.group).map((b) => b.id), ["add", "remove", "drawing"]);
+  assert.deepEqual(world.storage.sheets[0].zones.length, 1);
 });
